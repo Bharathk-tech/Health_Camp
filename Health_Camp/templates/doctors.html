@@ -1,0 +1,261 @@
+{% extends "base.html" %}
+{% block title %}Doctors{% endblock %}
+{% block page_title %}Doctor Management{% endblock %}
+
+{% block content %}
+<div class="page-hero">
+  <div>
+    <h2>Medical Team &amp; Doctors</h2>
+    <p>Manage specialist physicians, qualifications, availability, and health camp assignments.</p>
+  </div>
+  {% if session.get('user_role') == 'admin' %}
+  <button type="button" class="btn btn-hc-primary" data-bs-toggle="modal" data-bs-target="#addDoctorModal">
+    <i class="fa-solid fa-plus me-1"></i>Add Doctor
+  </button>
+  {% endif %}
+</div>
+
+<form method="GET" action="{{ url_for('doctors') }}" class="filter-bar">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-5">
+      <label class="form-label">Search Doctors</label>
+      <input type="text" name="q" value="{{ q }}" class="form-control" placeholder="Doctor name, ID, specialization or phone..." />
+    </div>
+    <div class="col-6 col-md-3">
+      <label class="form-label">Specialization</label>
+      <select name="specialization" class="form-select">
+        <option value="">All Specializations</option>
+        {% for s in specializations %}
+          <option value="{{ s }}" {% if specialization == s %}selected{% endif %}>{{ s }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label">Status</label>
+      <select name="status" class="form-select">
+        <option value="">All</option>
+        <option value="active" {% if status == 'active' %}selected{% endif %}>Active</option>
+        <option value="inactive" {% if status == 'inactive' %}selected{% endif %}>Inactive</option>
+      </select>
+    </div>
+    <div class="col-md-2 d-flex gap-2">
+      <button type="submit" class="btn btn-hc-primary flex-grow-1">Filter</button>
+      <a href="{{ url_for('doctors') }}" class="btn btn-hc-outline">Reset</a>
+    </div>
+  </div>
+</form>
+
+<div class="hc-card">
+  <div class="hc-card-header">
+    <h6><i class="fa-solid fa-user-doctor text-primary me-2"></i>Doctors Directory <span class="badge bg-primary bg-opacity-10 text-primary ms-1">{{ doctors|length }}</span></h6>
+  </div>
+  <div class="table-responsive">
+    <table class="table hc-table">
+      <thead>
+        <tr>
+          <th>Doctor ID</th>
+          <th>Doctor Name</th>
+          <th>Specialization &amp; Qual.</th>
+          <th>Contact</th>
+          <th>Assigned Camp</th>
+          <th>Availability</th>
+          <th>Status</th>
+          {% if session.get('user_role') == 'admin' %}<th class="text-end">Actions</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in doctors %}
+        <tr>
+          <td><span class="code-pill">{{ d.doctor_code }}</span></td>
+          <td>
+            <div class="fw-semibold">{{ d.full_name }}</div>
+            <small class="text-muted">{{ d.appt_count }} active appts</small>
+          </td>
+          <td>
+            <div class="fw-semibold text-primary">{{ d.specialization }}</div>
+            <small class="text-muted">{{ d.qualification }}</small>
+          </td>
+          <td class="small">
+            <div><i class="fa-solid fa-phone fa-xs text-muted me-1"></i>{{ d.phone }}</div>
+            {% if d.email %}<div class="text-muted">{{ d.email }}</div>{% endif %}
+          </td>
+          <td>
+            {% if d.camp_name %}
+              <div class="fw-semibold small">{{ d.camp_name }}</div>
+              <small class="text-muted">{{ d.camp_date }}</small>
+            {% else %}
+              <span class="text-muted small">Unassigned</span>
+            {% endif %}
+          </td>
+          <td class="small">{{ d.availability }}</td>
+          <td><span class="status-pill status-{{ d.status }}">{{ d.status }}</span></td>
+          {% if session.get('user_role') == 'admin' %}
+          <td class="text-end text-nowrap">
+            <button type="button" class="btn btn-sm btn-hc-outline btn-edit-doctor"
+                    data-bs-toggle="modal" data-bs-target="#editDoctorModal"
+                    data-action="{{ url_for('doctor_edit', doctor_id=d.id) }}"
+                    data-full-name="{{ d.full_name }}"
+                    data-specialization="{{ d.specialization }}"
+                    data-qualification="{{ d.qualification }}"
+                    data-phone="{{ d.phone }}"
+                    data-email="{{ d.email or '' }}"
+                    data-availability="{{ d.availability }}"
+                    data-camp-id="{{ d.assigned_camp_id or '' }}"
+                    data-status="{{ d.status }}">
+              <i class="fa-regular fa-pen-to-square"></i>
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-danger rounded-3"
+                    data-bs-toggle="modal" data-bs-target="#confirmDeleteModal"
+                    data-action="{{ url_for('doctor_delete', doctor_id=d.id) }}"
+                    data-label="{{ d.full_name }} ({{ d.doctor_code }})">
+              <i class="fa-regular fa-trash-can"></i>
+            </button>
+          </td>
+          {% endif %}
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-center text-muted py-5">No doctors found matching your criteria.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if session.get('user_role') == 'admin' %}
+<!-- Add Doctor Modal -->
+<div class="modal fade" id="addDoctorModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <form method="POST" action="{{ url_for('doctor_add') }}" class="modal-content needs-validation" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="fa-solid fa-user-doctor text-primary me-2"></i>Add New Doctor</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body row g-3">
+        <div class="col-md-6">
+          <label class="form-label">Doctor Name *</label>
+          <input type="text" name="full_name" class="form-control" required placeholder="Dr. Full Name" />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Specialization *</label>
+          <input type="text" name="specialization" class="form-control" required placeholder="e.g. General Medicine, Pediatrics" />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Qualification *</label>
+          <input type="text" name="qualification" class="form-control" required placeholder="e.g. MBBS, MD" />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Phone Number *</label>
+          <input type="tel" name="phone" class="form-control" required placeholder="9845011101" />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Email Address</label>
+          <input type="email" name="email" class="form-control" placeholder="doctor@healthcamp.org" />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Availability</label>
+          <input type="text" name="availability" class="form-control" value="Mon-Sat, 09:00-14:00" />
+        </div>
+        <div class="col-md-8">
+          <label class="form-label">Assigned Health Camp</label>
+          <select name="assigned_camp_id" class="form-select">
+            <option value="">Unassigned</option>
+            {% for c in camps %}
+              <option value="{{ c.id }}">{{ c.camp_code }} — {{ c.camp_name }} ({{ c.camp_date }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Status</label>
+          <select name="status" class="form-select">
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-hc-outline" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-hc-primary">Save Doctor</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Edit Doctor Modal -->
+<div class="modal fade" id="editDoctorModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <form id="editDoctorForm" method="POST" action="" class="modal-content needs-validation" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="fa-regular fa-pen-to-square text-primary me-2"></i>Edit Doctor</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body row g-3">
+        <div class="col-md-6">
+          <label class="form-label">Doctor Name *</label>
+          <input type="text" name="full_name" id="edDocName" class="form-control" required />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Specialization *</label>
+          <input type="text" name="specialization" id="edDocSpec" class="form-control" required />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Qualification *</label>
+          <input type="text" name="qualification" id="edDocQual" class="form-control" required />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Phone Number *</label>
+          <input type="tel" name="phone" id="edDocPhone" class="form-control" required />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Email Address</label>
+          <input type="email" name="email" id="edDocEmail" class="form-control" />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Availability</label>
+          <input type="text" name="availability" id="edDocAvail" class="form-control" />
+        </div>
+        <div class="col-md-8">
+          <label class="form-label">Assigned Health Camp</label>
+          <select name="assigned_camp_id" id="edDocCamp" class="form-select">
+            <option value="">Unassigned</option>
+            {% for c in camps %}
+              <option value="{{ c.id }}">{{ c.camp_code }} — {{ c.camp_name }} ({{ c.camp_date }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Status</label>
+          <select name="status" id="edDocStatus" class="form-select">
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-hc-outline" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-hc-primary">Update Doctor</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  document.querySelectorAll(".btn-edit-doctor").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.getElementById("editDoctorForm").action = btn.dataset.action;
+      document.getElementById("edDocName").value = btn.dataset.fullName || "";
+      document.getElementById("edDocSpec").value = btn.dataset.specialization || "";
+      document.getElementById("edDocQual").value = btn.dataset.qualification || "";
+      document.getElementById("edDocPhone").value = btn.dataset.phone || "";
+      document.getElementById("edDocEmail").value = btn.dataset.email || "";
+      document.getElementById("edDocAvail").value = btn.dataset.availability || "";
+      document.getElementById("edDocCamp").value = btn.dataset.campId || "";
+      document.getElementById("edDocStatus").value = btn.dataset.status || "active";
+    });
+  });
+</script>
+{% endblock %}

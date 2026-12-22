@@ -1,0 +1,447 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Operations Dashboard{% endblock %}
+
+{% block content %}
+<div class="page-hero">
+  <div>
+    <h2>Welcome back, {{ session.get('user_name') }}</h2>
+    <p>Live overview of community health camps, patient care, appointments, and pharmacy stock.</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('patient_new') }}" class="btn btn-hc-primary">
+      <i class="fa-solid fa-user-plus me-1"></i>Register Patient
+    </a>
+    <a href="{{ url_for('appointments') }}" class="btn btn-hc-outline">
+      <i class="fa-solid fa-calendar-plus me-1"></i>Book Appointment
+    </a>
+    <a href="{{ url_for('reports') }}" class="btn btn-hc-outline">
+      <i class="fa-solid fa-file-export me-1"></i>Reports
+    </a>
+  </div>
+</div>
+
+<!-- Critical Medicine Alert Strip -->
+{% if stats.expired_count > 0 or stats.low_stock_count > 0 %}
+<div class="alert alert-warning alert-hc d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+  <div>
+    <i class="fa-solid fa-triangle-exclamation me-2"></i>
+    <strong>Inventory Attention Needed:</strong>
+    {% if stats.expired_count > 0 %}
+      <span class="badge bg-danger ms-1">{{ stats.expired_count }} Expired</span>
+    {% endif %}
+    {% if stats.low_stock_count > 0 %}
+      <span class="badge bg-warning text-dark ms-1">{{ stats.low_stock_count }} Low Stock</span>
+    {% endif %}
+    <span class="ms-2 small">Expired batches are automatically blocked from patient distribution.</span>
+  </div>
+  <a href="{{ url_for('medicines', alert='expired' if stats.expired_count else 'low') }}" class="btn btn-sm btn-dark rounded-3">Review Inventory</a>
+</div>
+{% endif %}
+
+<!-- KPI Summary Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-xl-2">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Patients</div>
+        <div class="kpi-value">{{ stats.patients }}</div>
+        <div class="kpi-meta"><i class="fa-solid fa-arrow-up-right-from-square me-1"></i><a href="{{ url_for('patients') }}">Manage</a></div>
+      </div>
+      <div class="kpi-icon blue"><i class="fa-solid fa-users"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-2">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Doctors</div>
+        <div class="kpi-value">{{ stats.doctors }}</div>
+        <div class="kpi-meta"><i class="fa-solid fa-stethoscope me-1"></i><a href="{{ url_for('doctors') }}">Directory</a></div>
+      </div>
+      <div class="kpi-icon teal"><i class="fa-solid fa-user-doctor"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-2">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Health Camps</div>
+        <div class="kpi-value">{{ stats.camps }}</div>
+        <div class="kpi-meta"><i class="fa-solid fa-tent me-1"></i><a href="{{ url_for('camps') }}">Schedule</a></div>
+      </div>
+      <div class="kpi-icon navy"><i class="fa-solid fa-hospital"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-2">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Appointments</div>
+        <div class="kpi-value">{{ stats.appointments }}</div>
+        <div class="kpi-meta"><i class="fa-solid fa-calendar-check me-1"></i><a href="{{ url_for('appointments') }}">Queue</a></div>
+      </div>
+      <div class="kpi-icon green"><i class="fa-solid fa-calendar-days"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-2">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Medicines</div>
+        <div class="kpi-value">{{ stats.medicines }}</div>
+        <div class="kpi-meta"><i class="fa-solid fa-boxes-stacked me-1"></i>{{ stats.records }} records</div>
+      </div>
+      <div class="kpi-icon amber"><i class="fa-solid fa-pills"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-2">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Active Stock</div>
+        <div class="kpi-value">{{ stats.available_stock }}</div>
+        <div class="kpi-meta">Non-expired units</div>
+      </div>
+      <div class="kpi-icon red"><i class="fa-solid fa-kit-medical"></i></div>
+    </div>
+  </div>
+</div>
+
+<!-- Charts Row 1 -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-8">
+    <div class="hc-card h-100">
+      <div class="hc-card-header">
+        <h6><i class="fa-solid fa-chart-area text-primary me-2"></i>Monthly Camp Activity &amp; Appointments</h6>
+        <span class="badge bg-light text-muted border">Live MySQL Data</span>
+      </div>
+      <div class="hc-card-body">
+        <div class="chart-wrap">
+          <canvas id="campActivityChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="hc-card h-100">
+      <div class="hc-card-header">
+        <h6><i class="fa-solid fa-chart-pie text-primary me-2"></i>Appointment Status</h6>
+      </div>
+      <div class="hc-card-body">
+        <div class="chart-wrap sm">
+          <canvas id="apptStatusChart"></canvas>
+        </div>
+        <div class="row text-center g-2 mt-2 small">
+          <div class="col-3"><span class="d-block fw-bold text-warning">{{ appt_status_summary.pending }}</span>Pending</div>
+          <div class="col-3"><span class="d-block fw-bold text-primary">{{ appt_status_summary.confirmed }}</span>Confirmed</div>
+          <div class="col-3"><span class="d-block fw-bold text-success">{{ appt_status_summary.completed }}</span>Done</div>
+          <div class="col-3"><span class="d-block fw-bold text-danger">{{ appt_status_summary.cancelled }}</span>Cancel</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Charts Row 2 -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-7">
+    <div class="hc-card h-100">
+      <div class="hc-card-header">
+        <h6><i class="fa-solid fa-chart-line text-primary me-2"></i>Patient Registration Trend</h6>
+      </div>
+      <div class="hc-card-body">
+        <div class="chart-wrap sm">
+          <canvas id="patientTrendChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="hc-card h-100">
+      <div class="hc-card-header">
+        <h6><i class="fa-solid fa-chart-bar text-primary me-2"></i>Available Stock by Category</h6>
+      </div>
+      <div class="hc-card-body">
+        <div class="chart-wrap sm">
+          <canvas id="medicineCategoryChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Operational Tables Row -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="hc-card h-100">
+      <div class="hc-card-header">
+        <h6><i class="fa-solid fa-tent text-primary me-2"></i>Upcoming Health Camps</h6>
+        <a href="{{ url_for('camps') }}" class="small fw-semibold text-primary">View All</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table hc-table">
+          <thead>
+            <tr>
+              <th>Camp</th>
+              <th>Date</th>
+              <th>Booked</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for camp in upcoming_camps %}
+            <tr>
+              <td>
+                <div class="fw-semibold">{{ camp.camp_name }}</div>
+                <small class="text-muted"><i class="fa-solid fa-location-dot me-1"></i>{{ camp.location }}</small>
+              </td>
+              <td class="text-nowrap">{{ camp.camp_date }}</td>
+              <td>{{ camp.booked_count }} / {{ camp.capacity }}</td>
+              <td><span class="status-pill status-{{ camp.status }}">{{ camp.status }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center text-muted py-4">No upcoming camps scheduled.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="hc-card h-100">
+      <div class="hc-card-header">
+        <h6><i class="fa-solid fa-user-plus text-primary me-2"></i>Recent Patient Registrations</h6>
+        <a href="{{ url_for('patients') }}" class="small fw-semibold text-primary">View All</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table hc-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Patient</th>
+              <th>Blood</th>
+              <th>Phone</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in recent_patients %}
+            <tr>
+              <td><a href="{{ url_for('patient_profile', patient_id=p.id) }}" class="code-pill">{{ p.patient_code }}</a></td>
+              <td>
+                <a href="{{ url_for('patient_profile', patient_id=p.id) }}" class="fw-semibold text-dark">{{ p.full_name }}</a>
+                <div class="small text-muted">{{ p.age }} yrs &bull; {{ p.gender }}</div>
+              </td>
+              <td><span class="badge bg-danger bg-opacity-10 text-danger">{{ p.blood_group }}</span></td>
+              <td class="text-nowrap">{{ p.phone }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center text-muted py-4">No patients registered yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Recent Appointments & Stock Alerts -->
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="hc-card h-100">
+      <div class="hc-card-header">
+        <h6><i class="fa-solid fa-calendar-check text-primary me-2"></i>Recent Appointments</h6>
+        <a href="{{ url_for('appointments') }}" class="small fw-semibold text-primary">Manage</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table hc-table">
+          <thead>
+            <tr>
+              <th>Appt #</th>
+              <th>Patient</th>
+              <th>Doctor &amp; Camp</th>
+              <th>When</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for a in recent_appointments %}
+            <tr>
+              <td><span class="code-pill">{{ a.appointment_number }}</span></td>
+              <td class="fw-semibold">{{ a.patient_name }}</td>
+              <td>
+                <div>{{ a.doctor_name }}</div>
+                <small class="text-muted">{{ a.camp_name }}</small>
+              </td>
+              <td class="text-nowrap small">{{ a.appointment_date }}<br /><span class="text-muted">{{ a.appointment_time|hhmm }}</span></td>
+              <td><span class="status-pill status-{{ a.status }}">{{ a.status }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center text-muted py-4">No appointments booked yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="hc-card h-100">
+      <div class="hc-card-header">
+        <h6><i class="fa-solid fa-bell text-warning me-2"></i>Low Stock &amp; Expired Alerts</h6>
+        <a href="{{ url_for('medicines') }}" class="small fw-semibold text-primary">Inventory</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table hc-table">
+          <thead>
+            <tr>
+              <th>Medicine</th>
+              <th>Stock</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in medicine_alerts %}
+            {% set is_exp = m.expiry_date < today %}
+            <tr>
+              <td>
+                <div class="fw-semibold">{{ m.name }}</div>
+                <small class="text-muted">Batch {{ m.batch_number }} &bull; Exp {{ m.expiry_date }}</small>
+              </td>
+              <td class="fw-semibold">{{ m.quantity_in_stock }} <small class="text-muted fw-normal">{{ m.unit }}</small></td>
+              <td>
+                {% if is_exp %}
+                  <span class="status-pill status-expired">Expired</span>
+                {% else %}
+                  <span class="status-pill status-low">Low Stock</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3" class="text-center text-success py-4"><i class="fa-solid fa-circle-check me-1"></i>All medicines are healthy and in date.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  const chartData = {{ charts | tojson }};
+  Chart.defaults.font.family = "Inter, sans-serif";
+  Chart.defaults.color = "#64748b";
+
+  // 1. Monthly Camp Activity (Combined Bar + Line)
+  new Chart(document.getElementById("campActivityChart"), {
+    type: "bar",
+    data: {
+      labels: chartData.camp_labels.length ? chartData.camp_labels : ["No Data"],
+      datasets: [
+        {
+          label: "Active Appointments",
+          data: chartData.camp_appts.length ? chartData.camp_appts : [0],
+          backgroundColor: "rgba(29, 111, 235, 0.85)",
+          borderRadius: 8,
+          maxBarThickness: 42
+        },
+        {
+          label: "Health Camps",
+          data: chartData.camp_counts.length ? chartData.camp_counts : [0],
+          type: "line",
+          borderColor: "#0ea5a4",
+          backgroundColor: "#0ea5a4",
+          borderWidth: 3,
+          tension: 0.35,
+          pointRadius: 5,
+          yAxisID: "y1"
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { position: "bottom" } },
+      scales: {
+        y: { beginAtZero: true, grid: { color: "#eef2f7" }, ticks: { precision: 0 } },
+        y1: { beginAtZero: true, position: "right", grid: { display: false }, ticks: { precision: 0 } },
+        x: { grid: { display: false } }
+      }
+    }
+  });
+
+  // 2. Appointment Status Doughnut
+  new Chart(document.getElementById("apptStatusChart"), {
+    type: "doughnut",
+    data: {
+      labels: chartData.appt_labels,
+      datasets: [{
+        data: chartData.appt_counts,
+        backgroundColor: ["#f59e0b", "#1d6feb", "#16a34a", "#dc2626"],
+        borderWidth: 2,
+        borderColor: "#fff"
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: "66%",
+      plugins: { legend: { display: false } }
+    }
+  });
+
+  // 3. Monthly Patient Registrations
+  new Chart(document.getElementById("patientTrendChart"), {
+    type: "line",
+    data: {
+      labels: chartData.patient_labels.length ? chartData.patient_labels : ["No Data"],
+      datasets: [{
+        label: "New Patients",
+        data: chartData.patient_counts.length ? chartData.patient_counts : [0],
+        borderColor: "#1d6feb",
+        backgroundColor: "rgba(29, 111, 235, 0.12)",
+        fill: true,
+        tension: 0.38,
+        borderWidth: 3,
+        pointBackgroundColor: "#fff",
+        pointBorderColor: "#1d6feb",
+        pointBorderWidth: 2,
+        pointRadius: 5
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { beginAtZero: true, grid: { color: "#eef2f7" }, ticks: { precision: 0 } },
+        x: { grid: { display: false } }
+      }
+    }
+  });
+
+  // 4. Stock by Category
+  new Chart(document.getElementById("medicineCategoryChart"), {
+    type: "bar",
+    data: {
+      labels: chartData.med_cat_labels.length ? chartData.med_cat_labels : ["No Data"],
+      datasets: [{
+        label: "Available Units",
+        data: chartData.med_cat_values.length ? chartData.med_cat_values : [0],
+        backgroundColor: ["#0ea5a4", "#1d6feb", "#0b2545", "#16a34a", "#f59e0b", "#6366f1"],
+        borderRadius: 6
+      }]
+    },
+    options: {
+      indexAxis: "y",
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { beginAtZero: true, grid: { color: "#eef2f7" } },
+        y: { grid: { display: false } }
+      }
+    }
+  });
+</script>
+{% endblock %}

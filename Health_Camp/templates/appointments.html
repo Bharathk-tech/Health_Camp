@@ -1,0 +1,297 @@
+{% extends "base.html" %}
+{% block title %}Appointments{% endblock %}
+{% block page_title %}Appointment Management{% endblock %}
+
+{% block content %}
+<div class="page-hero">
+  <div>
+    <h2>Appointment Queue</h2>
+    <p>Book and coordinate patient consultations with automatic double-booking and capacity checks.</p>
+  </div>
+  <button type="button" class="btn btn-hc-primary" data-bs-toggle="modal" data-bs-target="#addApptModal">
+    <i class="fa-solid fa-calendar-plus me-1"></i>Book Appointment
+  </button>
+</div>
+
+<form method="GET" action="{{ url_for('appointments') }}" class="filter-bar">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-4">
+      <label class="form-label">Search</label>
+      <input type="text" name="q" value="{{ q }}" class="form-control" placeholder="Appt #, patient, doctor or camp..." />
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label">Status</label>
+      <select name="status" class="form-select">
+        <option value="">All</option>
+        {% for st in appt_statuses %}
+          <option value="{{ st }}" {% if status == st %}selected{% endif %}>{{ st|capitalize }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label">Date</label>
+      <input type="date" name="date" value="{{ appt_date }}" class="form-control" />
+    </div>
+    <div class="col-md-2">
+      <label class="form-label">Camp</label>
+      <select name="camp_id" class="form-select">
+        <option value="">All Camps</option>
+        {% for c in camps %}
+          <option value="{{ c.id }}" {% if camp_id == c.id %}selected{% endif %}>{{ c.camp_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2 d-flex gap-2">
+      <button type="submit" class="btn btn-hc-primary flex-grow-1">Filter</button>
+      <a href="{{ url_for('appointments') }}" class="btn btn-hc-outline">Reset</a>
+    </div>
+  </div>
+</form>
+
+<div class="hc-card">
+  <div class="hc-card-header">
+    <h6><i class="fa-solid fa-calendar-check text-primary me-2"></i>Scheduled Appointments <span class="badge bg-primary bg-opacity-10 text-primary ms-1">{{ appointments|length }}</span></h6>
+    <a href="{{ url_for('export_report', report_type='appointments') }}" class="btn btn-sm btn-hc-outline">
+      <i class="fa-solid fa-file-csv me-1"></i>Export CSV
+    </a>
+  </div>
+  <div class="table-responsive">
+    <table class="table hc-table">
+      <thead>
+        <tr>
+          <th>Appt #</th>
+          <th>Patient</th>
+          <th>Doctor</th>
+          <th>Health Camp</th>
+          <th>Date &amp; Time</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in appointments %}
+        <tr>
+          <td><span class="code-pill">{{ a.appointment_number }}</span></td>
+          <td>
+            <a href="{{ url_for('patient_profile', patient_id=a.patient_id) }}" class="fw-semibold text-dark">{{ a.patient_name }}</a>
+            <div class="small text-muted">{{ a.patient_code }} &bull; {{ a.patient_phone }}</div>
+          </td>
+          <td>
+            <div class="fw-semibold">{{ a.doctor_name }}</div>
+            <small class="text-muted">{{ a.specialization }}</small>
+          </td>
+          <td>
+            <div class="small fw-semibold">{{ a.camp_name }}</div>
+            {% if a.reason %}<small class="text-muted">{{ a.reason }}</small>{% endif %}
+          </td>
+          <td class="text-nowrap">
+            <div>{{ a.appointment_date }}</div>
+            <small class="text-muted">{{ a.appointment_time|hhmm }}</small>
+          </td>
+          <td><span class="status-pill status-{{ a.status }}">{{ a.status }}</span></td>
+          <td class="text-end text-nowrap">
+            {% if a.status == 'pending' %}
+              <form method="POST" action="{{ url_for('appointment_status', appt_id=a.id) }}" class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <input type="hidden" name="status" value="confirmed" />
+                <button type="submit" class="btn btn-sm btn-outline-primary rounded-3" title="Confirm"><i class="fa-solid fa-check"></i></button>
+              </form>
+            {% endif %}
+            {% if a.status in ('pending', 'confirmed') %}
+              <form method="POST" action="{{ url_for('appointment_status', appt_id=a.id) }}" class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <input type="hidden" name="status" value="completed" />
+                <button type="submit" class="btn btn-sm btn-outline-success rounded-3" title="Mark Completed"><i class="fa-solid fa-check-double"></i></button>
+              </form>
+              <form method="POST" action="{{ url_for('appointment_status', appt_id=a.id) }}" class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <input type="hidden" name="status" value="cancelled" />
+                <button type="submit" class="btn btn-sm btn-outline-warning rounded-3" title="Cancel Appointment"><i class="fa-solid fa-ban"></i></button>
+              </form>
+            {% endif %}
+            <button type="button" class="btn btn-sm btn-hc-outline btn-edit-appt" title="Edit Appointment"
+                    data-bs-toggle="modal" data-bs-target="#editApptModal"
+                    data-action="{{ url_for('appointment_edit', appt_id=a.id) }}"
+                    data-patient-id="{{ a.patient_id }}"
+                    data-doctor-id="{{ a.doctor_id }}"
+                    data-camp-id="{{ a.camp_id }}"
+                    data-date="{{ a.appointment_date }}"
+                    data-time="{{ a.appointment_time|hhmm }}"
+                    data-status="{{ a.status }}"
+                    data-reason="{{ a.reason or '' }}"
+                    data-notes="{{ a.notes or '' }}">
+              <i class="fa-regular fa-pen-to-square"></i>
+            </button>
+            {% if session.get('user_role') == 'admin' %}
+            <button type="button" class="btn btn-sm btn-outline-danger rounded-3" title="Delete"
+                    data-bs-toggle="modal" data-bs-target="#confirmDeleteModal"
+                    data-action="{{ url_for('appointment_delete', appt_id=a.id) }}"
+                    data-label="appointment {{ a.appointment_number }}">
+              <i class="fa-regular fa-trash-can"></i>
+            </button>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center text-muted py-5">No appointments match the selected filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Book Appointment Modal -->
+<div class="modal fade" id="addApptModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <form method="POST" action="{{ url_for('appointment_add') }}" class="modal-content needs-validation" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="fa-solid fa-calendar-plus text-primary me-2"></i>Book New Appointment</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body row g-3">
+        <div class="col-md-6">
+          <label class="form-label">Select Patient *</label>
+          <select name="patient_id" class="form-select" required>
+            <option value="">Choose patient...</option>
+            {% for p in patients %}
+              <option value="{{ p.id }}">{{ p.patient_code }} — {{ p.full_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Select Doctor *</label>
+          <select name="doctor_id" class="form-select" required>
+            <option value="">Choose doctor...</option>
+            {% for d in doctors %}
+              <option value="{{ d.id }}">{{ d.full_name }} ({{ d.specialization }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Select Health Camp *</label>
+          <select name="camp_id" class="form-select" required>
+            <option value="">Choose camp...</option>
+            {% for c in camps %}
+              <option value="{{ c.id }}">{{ c.camp_name }} ({{ c.camp_date }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Appointment Date *</label>
+          <input type="date" name="appointment_date" class="form-control" required value="{{ today_iso() }}" />
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Time Slot *</label>
+          <input type="time" name="appointment_time" class="form-control" required value="09:30" />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Status</label>
+          <select name="status" class="form-select">
+            {% for st in appt_statuses %}
+              <option value="{{ st }}">{{ st|capitalize }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-8">
+          <label class="form-label">Reason for Visit</label>
+          <input type="text" name="reason" class="form-control" maxlength="255" placeholder="e.g. Blood pressure follow-up, fever check" />
+        </div>
+        <div class="col-12">
+          <label class="form-label">Notes</label>
+          <textarea name="notes" rows="2" class="form-control" placeholder="Optional scheduling notes..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-hc-outline" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-hc-primary">Confirm Booking</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Edit Appointment Modal -->
+<div class="modal fade" id="editApptModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <form id="editApptForm" method="POST" action="" class="modal-content needs-validation" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="fa-regular fa-pen-to-square text-primary me-2"></i>Edit Appointment</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body row g-3">
+        <div class="col-md-6">
+          <label class="form-label">Patient *</label>
+          <select name="patient_id" id="edApptPatient" class="form-select" required>
+            {% for p in patients %}
+              <option value="{{ p.id }}">{{ p.patient_code }} — {{ p.full_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Doctor *</label>
+          <select name="doctor_id" id="edApptDoctor" class="form-select" required>
+            {% for d in doctors %}
+              <option value="{{ d.id }}">{{ d.full_name }} ({{ d.specialization }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Health Camp *</label>
+          <select name="camp_id" id="edApptCamp" class="form-select" required>
+            {% for c in camps %}
+              <option value="{{ c.id }}">{{ c.camp_name }} ({{ c.camp_date }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Date *</label>
+          <input type="date" name="appointment_date" id="edApptDate" class="form-control" required />
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Time *</label>
+          <input type="time" name="appointment_time" id="edApptTime" class="form-control" required />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Status</label>
+          <select name="status" id="edApptStatus" class="form-select">
+            {% for st in appt_statuses %}
+              <option value="{{ st }}">{{ st|capitalize }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-8">
+          <label class="form-label">Reason</label>
+          <input type="text" name="reason" id="edApptReason" class="form-control" />
+        </div>
+        <div class="col-12">
+          <label class="form-label">Notes</label>
+          <textarea name="notes" id="edApptNotes" rows="2" class="form-control"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-hc-outline" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-hc-primary">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  document.querySelectorAll(".btn-edit-appt").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.getElementById("editApptForm").action = btn.dataset.action;
+      document.getElementById("edApptPatient").value = btn.dataset.patientId || "";
+      document.getElementById("edApptDoctor").value = btn.dataset.doctorId || "";
+      document.getElementById("edApptCamp").value = btn.dataset.campId || "";
+      document.getElementById("edApptDate").value = btn.dataset.date || "";
+      document.getElementById("edApptTime").value = btn.dataset.time || "";
+      document.getElementById("edApptStatus").value = btn.dataset.status || "pending";
+      document.getElementById("edApptReason").value = btn.dataset.reason || "";
+      document.getElementById("edApptNotes").value = btn.dataset.notes || "";
+    });
+  });
+</script>
+{% endblock %}

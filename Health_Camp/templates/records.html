@@ -1,0 +1,378 @@
+{% extends "base.html" %}
+{% block title %}Digital Health Records{% endblock %}
+{% block page_title %}Digital Health Records{% endblock %}
+
+{% block content %}
+<div class="page-hero">
+  <div>
+    <h2>Clinical Health Records</h2>
+    <p>Confidential vitals, diagnoses, prescriptions, and printable patient examination reports.</p>
+  </div>
+  {% if session.get('user_role') in ('admin', 'doctor') %}
+  <button type="button" class="btn btn-hc-primary" data-bs-toggle="modal" data-bs-target="#addRecordModal">
+    <i class="fa-solid fa-file-medical me-1"></i>New Health Record
+  </button>
+  {% endif %}
+</div>
+
+{% if session.get('user_role') == 'staff' %}
+<div class="alert alert-info alert-hc small mb-3">
+  <i class="fa-solid fa-shield-halved me-2"></i>
+  <strong>Privacy Notice:</strong> As camp staff, you have read-only viewing and print access. Creating or editing clinical diagnoses and prescriptions is restricted to Doctors and Administrators.
+</div>
+{% endif %}
+
+<form method="GET" action="{{ url_for('records') }}" class="filter-bar">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-4">
+      <label class="form-label">Search Records</label>
+      <input type="text" name="q" value="{{ q }}" class="form-control" placeholder="Record ID, patient, diagnosis, symptoms..." />
+    </div>
+    <div class="col-6 col-md-3">
+      <label class="form-label">Doctor</label>
+      <select name="doctor_id" class="form-select">
+        <option value="">All Doctors</option>
+        {% for d in doctors %}
+          <option value="{{ d.id }}" {% if doctor_id == d.id %}selected{% endif %}>{{ d.full_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-3">
+      <label class="form-label">Camp</label>
+      <select name="camp_id" class="form-select">
+        <option value="">All Camps</option>
+        {% for c in camps %}
+          <option value="{{ c.id }}" {% if camp_id == c.id %}selected{% endif %}>{{ c.camp_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2 d-flex gap-2">
+      <button type="submit" class="btn btn-hc-primary flex-grow-1">Filter</button>
+      <a href="{{ url_for('records') }}" class="btn btn-hc-outline">Reset</a>
+    </div>
+  </div>
+</form>
+
+<div class="hc-card">
+  <div class="hc-card-header">
+    <h6><i class="fa-solid fa-file-medical text-primary me-2"></i>Patient Examination Records <span class="badge bg-primary bg-opacity-10 text-primary ms-1">{{ records|length }}</span></h6>
+    <span class="badge bg-success bg-opacity-10 text-success"><i class="fa-solid fa-lock me-1"></i>Confidential Data</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table hc-table">
+      <thead>
+        <tr>
+          <th>Record ID</th>
+          <th>Patient</th>
+          <th>Doctor &amp; Camp</th>
+          <th>Exam Date</th>
+          <th>Vitals</th>
+          <th>Diagnosis</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in records %}
+        <tr>
+          <td><span class="code-pill">{{ r.record_code }}</span></td>
+          <td>
+            <a href="{{ url_for('patient_profile', patient_id=r.patient_id) }}" class="fw-semibold text-dark">{{ r.patient_name }}</a>
+            <div class="small text-muted">{{ r.patient_code }} &bull; {{ r.age }}y {{ r.gender }}</div>
+          </td>
+          <td>
+            <div class="fw-semibold small">{{ r.doctor_name or '—' }}</div>
+            <small class="text-muted">{{ r.camp_name or 'General Clinic' }}</small>
+          </td>
+          <td class="text-nowrap">{{ r.exam_date }}</td>
+          <td class="small text-nowrap">
+            {% if r.blood_pressure %}<div>BP: <strong>{{ r.blood_pressure }}</strong></div>{% endif %}
+            {% if r.temperature_c %}<div>Temp: {{ r.temperature_c }}°C</div>{% endif %}
+            {% if r.weight_kg or r.height_cm %}<div>{{ r.weight_kg or '—' }}kg / {{ r.height_cm or '—' }}cm</div>{% endif %}
+          </td>
+          <td>
+            <div class="fw-semibold">{{ r.diagnosis }}</div>
+            <small class="text-muted">{{ r.symptoms|truncate(52) }}</small>
+          </td>
+          <td class="text-end text-nowrap">
+            <button type="button" class="btn btn-sm btn-hc-outline" title="View / Print Report"
+                    data-bs-toggle="modal" data-bs-target="#viewRecordModal{{ r.id }}">
+              <i class="fa-solid fa-print"></i>
+            </button>
+            {% if session.get('user_role') in ('admin', 'doctor') %}
+            <button type="button" class="btn btn-sm btn-hc-outline btn-edit-record" title="Edit Record"
+                    data-bs-toggle="modal" data-bs-target="#editRecordModal"
+                    data-action="{{ url_for('record_edit', record_id=r.id) }}"
+                    data-doctor-id="{{ r.doctor_id or '' }}"
+                    data-camp-id="{{ r.camp_id or '' }}"
+                    data-exam-date="{{ r.exam_date }}"
+                    data-symptoms="{{ r.symptoms }}"
+                    data-diagnosis="{{ r.diagnosis }}"
+                    data-bp="{{ r.blood_pressure or '' }}"
+                    data-temp="{{ r.temperature_c if r.temperature_c is not none else '' }}"
+                    data-weight="{{ r.weight_kg if r.weight_kg is not none else '' }}"
+                    data-height="{{ r.height_cm if r.height_cm is not none else '' }}"
+                    data-prescription="{{ r.prescription or '' }}"
+                    data-notes="{{ r.treatment_notes or '' }}">
+              <i class="fa-regular fa-pen-to-square"></i>
+            </button>
+            {% endif %}
+            {% if session.get('user_role') == 'admin' %}
+            <button type="button" class="btn btn-sm btn-outline-danger rounded-3" title="Delete Record"
+                    data-bs-toggle="modal" data-bs-target="#confirmDeleteModal"
+                    data-action="{{ url_for('record_delete', record_id=r.id) }}"
+                    data-label="health record {{ r.record_code }}">
+              <i class="fa-regular fa-trash-can"></i>
+            </button>
+            {% endif %}
+          </td>
+        </tr>
+
+        <!-- Printable Report View Modal -->
+        <div class="modal fade" id="viewRecordModal{{ r.id }}" tabindex="-1" aria-hidden="true">
+          <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content">
+              <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="fa-solid fa-file-medical text-primary me-2"></i>Health Examination Report</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+              </div>
+              <div class="modal-body" id="printableRecord{{ r.id }}">
+                <div class="d-flex justify-content-between align-items-start border-bottom pb-3 mb-3">
+                  <div>
+                    <h5 class="fw-bold text-primary mb-0">Smart Community Health Camp</h5>
+                    <small class="text-muted">Official Digital Clinical Summary</small>
+                  </div>
+                  <div class="text-end">
+                    <span class="code-pill">{{ r.record_code }}</span>
+                    <div class="small text-muted mt-1">Exam Date: <strong>{{ r.exam_date }}</strong></div>
+                  </div>
+                </div>
+                <div class="row g-3 mb-3 small bg-light p-3 rounded-3">
+                  <div class="col-md-6">
+                    <div><span class="text-muted">Patient:</span> <strong>{{ r.patient_name }}</strong> ({{ r.patient_code }})</div>
+                    <div><span class="text-muted">Demographics:</span> {{ r.age }} yrs &bull; {{ r.gender }} &bull; Blood: <strong>{{ r.blood_group }}</strong></div>
+                    <div><span class="text-muted">Contact:</span> {{ r.patient_phone }}</div>
+                  </div>
+                  <div class="col-md-6">
+                    <div><span class="text-muted">Examining Doctor:</span> <strong>{{ r.doctor_name or 'N/A' }}</strong>{% if r.specialization %} ({{ r.specialization }}){% endif %}</div>
+                    <div><span class="text-muted">Health Camp:</span> {{ r.camp_name or 'General Clinic' }}</div>
+                    <div><span class="text-muted">Location:</span> {{ r.location or 'Community Center' }}</div>
+                  </div>
+                </div>
+                <div class="row g-2 mb-3 text-center">
+                  <div class="col-3"><div class="border rounded-3 p-2"><small class="text-muted d-block">Blood Pressure</small><strong>{{ r.blood_pressure or '—' }}</strong></div></div>
+                  <div class="col-3"><div class="border rounded-3 p-2"><small class="text-muted d-block">Temperature</small><strong>{{ r.temperature_c ~ ' °C' if r.temperature_c is not none else '—' }}</strong></div></div>
+                  <div class="col-3"><div class="border rounded-3 p-2"><small class="text-muted d-block">Weight</small><strong>{{ r.weight_kg ~ ' kg' if r.weight_kg is not none else '—' }}</strong></div></div>
+                  <div class="col-3"><div class="border rounded-3 p-2"><small class="text-muted d-block">Height</small><strong>{{ r.height_cm ~ ' cm' if r.height_cm is not none else '—' }}</strong></div></div>
+                </div>
+                <div class="mb-3">
+                  <h6 class="fw-bold small text-uppercase text-muted mb-1">Presenting Symptoms</h6>
+                  <p class="mb-0">{{ r.symptoms }}</p>
+                </div>
+                <div class="mb-3">
+                  <h6 class="fw-bold small text-uppercase text-muted mb-1">Clinical Diagnosis</h6>
+                  <p class="fw-semibold text-primary mb-0">{{ r.diagnosis }}</p>
+                </div>
+                <div class="mb-3">
+                  <h6 class="fw-bold small text-uppercase text-muted mb-1">Prescription (Rx)</h6>
+                  <div class="p-3 rounded-3 border bg-primary bg-opacity-10">{{ r.prescription or 'No medication prescribed.' }}</div>
+                </div>
+                <div>
+                  <h6 class="fw-bold small text-uppercase text-muted mb-1">Treatment Notes &amp; Advice</h6>
+                  <p class="mb-0">{{ r.treatment_notes or '—' }}</p>
+                </div>
+              </div>
+              <div class="modal-footer">
+                <button type="button" class="btn btn-hc-outline" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-hc-primary" onclick="printRecordById('printableRecord{{ r.id }}')">
+                  <i class="fa-solid fa-print me-1"></i>Print Report
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+        {% else %}
+        <tr><td colspan="7" class="text-center text-muted py-5">No digital health records found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if session.get('user_role') in ('admin', 'doctor') %}
+<!-- Add Record Modal -->
+<div class="modal fade" id="addRecordModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <form method="POST" action="{{ url_for('record_add') }}" class="modal-content needs-validation" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="fa-solid fa-file-medical text-primary me-2"></i>Create Digital Health Record</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body row g-3">
+        <div class="col-md-6">
+          <label class="form-label">Patient *</label>
+          <select name="patient_id" class="form-select" required>
+            <option value="">Select patient...</option>
+            {% for p in patients %}
+              <option value="{{ p.id }}">{{ p.patient_code }} — {{ p.full_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Examining Doctor</label>
+          <select name="doctor_id" class="form-select">
+            <option value="">Select doctor...</option>
+            {% for d in doctors %}
+              <option value="{{ d.id }}">{{ d.full_name }} ({{ d.specialization }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-8">
+          <label class="form-label">Health Camp</label>
+          <select name="camp_id" class="form-select">
+            <option value="">General / No specific camp</option>
+            {% for c in camps %}
+              <option value="{{ c.id }}">{{ c.camp_name }} ({{ c.camp_date }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Examination Date *</label>
+          <input type="date" name="exam_date" class="form-control" required value="{{ today_iso() }}" />
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label">Blood Pressure</label>
+          <input type="text" name="blood_pressure" class="form-control" placeholder="120/80" />
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label">Temp (°C)</label>
+          <input type="number" step="0.1" name="temperature_c" class="form-control" placeholder="36.8" />
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label">Weight (kg)</label>
+          <input type="number" step="0.1" name="weight_kg" class="form-control" placeholder="65.0" />
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label">Height (cm)</label>
+          <input type="number" step="0.1" name="height_cm" class="form-control" placeholder="168.0" />
+        </div>
+        <div class="col-12">
+          <label class="form-label">Symptoms *</label>
+          <textarea name="symptoms" rows="2" class="form-control" required placeholder="Reported symptoms & duration..."></textarea>
+        </div>
+        <div class="col-12">
+          <label class="form-label">Diagnosis *</label>
+          <input type="text" name="diagnosis" class="form-control" required placeholder="Primary clinical diagnosis" />
+        </div>
+        <div class="col-12">
+          <label class="form-label">Prescription (Rx)</label>
+          <textarea name="prescription" rows="2" class="form-control" placeholder="Medicine names, dosage, frequency & duration..."></textarea>
+        </div>
+        <div class="col-12">
+          <label class="form-label">Treatment Notes &amp; Follow-Up Advice</label>
+          <textarea name="treatment_notes" rows="2" class="form-control" placeholder="Lifestyle recommendations, referrals, follow-up interval..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-hc-outline" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-hc-primary">Save Health Record</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Edit Record Modal -->
+<div class="modal fade" id="editRecordModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <form id="editRecordForm" method="POST" action="" class="modal-content needs-validation" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="fa-regular fa-pen-to-square text-primary me-2"></i>Update Health Record</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body row g-3">
+        <div class="col-md-5">
+          <label class="form-label">Doctor</label>
+          <select name="doctor_id" id="edRecDoctor" class="form-select">
+            <option value="">Select doctor...</option>
+            {% for d in doctors %}
+              <option value="{{ d.id }}">{{ d.full_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Health Camp</label>
+          <select name="camp_id" id="edRecCamp" class="form-select">
+            <option value="">General</option>
+            {% for c in camps %}
+              <option value="{{ c.id }}">{{ c.camp_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Exam Date</label>
+          <input type="date" name="exam_date" id="edRecDate" class="form-control" required />
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label">BP</label>
+          <input type="text" name="blood_pressure" id="edRecBp" class="form-control" />
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label">Temp (°C)</label>
+          <input type="number" step="0.1" name="temperature_c" id="edRecTemp" class="form-control" />
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label">Weight (kg)</label>
+          <input type="number" step="0.1" name="weight_kg" id="edRecWt" class="form-control" />
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label">Height (cm)</label>
+          <input type="number" step="0.1" name="height_cm" id="edRecHt" class="form-control" />
+        </div>
+        <div class="col-12">
+          <label class="form-label">Symptoms *</label>
+          <textarea name="symptoms" id="edRecSymp" rows="2" class="form-control" required></textarea>
+        </div>
+        <div class="col-12">
+          <label class="form-label">Diagnosis *</label>
+          <input type="text" name="diagnosis" id="edRecDiag" class="form-control" required />
+        </div>
+        <div class="col-12">
+          <label class="form-label">Prescription</label>
+          <textarea name="prescription" id="edRecRx" rows="2" class="form-control"></textarea>
+        </div>
+        <div class="col-12">
+          <label class="form-label">Treatment Notes</label>
+          <textarea name="treatment_notes" id="edRecNotes" rows="2" class="form-control"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-hc-outline" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-hc-primary">Update Record</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  document.querySelectorAll(".btn-edit-record").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.getElementById("editRecordForm").action = btn.dataset.action;
+      document.getElementById("edRecDoctor").value = btn.dataset.doctorId || "";
+      document.getElementById("edRecCamp").value = btn.dataset.campId || "";
+      document.getElementById("edRecDate").value = btn.dataset.examDate || "";
+      document.getElementById("edRecBp").value = btn.dataset.bp || "";
+      document.getElementById("edRecTemp").value = btn.dataset.temp || "";
+      document.getElementById("edRecWt").value = btn.dataset.weight || "";
+      document.getElementById("edRecHt").value = btn.dataset.height || "";
+      document.getElementById("edRecSymp").value = btn.dataset.symptoms || "";
+      document.getElementById("edRecDiag").value = btn.dataset.diagnosis || "";
+      document.getElementById("edRecRx").value = btn.dataset.prescription || "";
+      document.getElementById("edRecNotes").value = btn.dataset.notes || "";
+    });
+  });
+</script>
+{% endblock %}

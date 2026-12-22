@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Identity Authentication &amp; Verification | HealthCamp Pro</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet" />
+  <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet" />
+</head>
+<body style="background: var(--hc-canvas); min-height: 100vh;">
+  <nav class="navbar bg-white border-bottom sticky-top py-3">
+    <div class="container">
+      <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('patient_portal' if session.get('user_role') == 'patient' else 'dashboard') }}">
+        <div class="brand-icon" style="width:38px;height:38px;font-size:1rem;"><i class="fa-solid fa-shield-halved"></i></div>
+        <div class="lh-sm">
+          <strong class="brand-title d-block fs-6 text-dark">HealthCamp Pro</strong>
+          <small class="text-primary fw-semibold" style="font-size:0.68rem;">IDENTITY AUTHENTICATION</small>
+        </div>
+      </a>
+      <div class="d-flex gap-2">
+        <a href="{{ url_for('patient_portal' if session.get('user_role') == 'patient' else 'dashboard') }}" class="btn btn-sm btn-hc-outline">
+          <i class="fa-solid fa-arrow-left me-1"></i>Continue to Portal
+        </a>
+        <form method="POST" action="{{ url_for('logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit" class="btn btn-sm btn-outline-danger rounded-3">Sign Out</button>
+        </form>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container py-4" style="max-width: 960px;">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          {% set alert_type = 'danger' if category == 'error' else category %}
+          <div class="alert alert-{{ alert_type }} alert-hc alert-dismissible fade show mb-3" role="alert">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+          </div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <div class="profile-banner d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div>
+        <span class="badge bg-white bg-opacity-25 mb-2"><i class="fa-solid fa-fingerprint me-1"></i>User Identity Authentication</span>
+        <h2 class="fw-bold mb-1">{{ me.full_name }}</h2>
+        <p class="mb-0 small text-white-50">{{ me.email }} &bull; Role: <strong class="text-white text-capitalize">{{ me.role }}</strong></p>
+      </div>
+      <div class="d-flex flex-wrap gap-2">
+        <span class="badge {% if me.email_verified %}bg-success{% else %}bg-warning text-dark{% endif %} px-3 py-2 rounded-pill">
+          <i class="fa-solid {% if me.email_verified %}fa-envelope-circle-check{% else %}fa-envelope{% endif %} me-1"></i>
+          Email {{ 'Verified' if me.email_verified else 'Unverified' }}
+        </span>
+        <span class="badge {% if me.identity_status == 'verified' %}bg-success{% elif me.identity_status == 'pending' %}bg-info text-dark{% elif me.identity_status == 'rejected' %}bg-danger{% else %}bg-secondary{% endif %} px-3 py-2 rounded-pill text-capitalize">
+          <i class="fa-solid {% if me.identity_status == 'verified' %}fa-shield-check{% elif me.identity_status == 'pending' %}fa-hourglass-half{% elif me.identity_status == 'rejected' %}fa-circle-xmark{% else %}fa-id-card{% endif %} me-1"></i>
+          ID: {{ me.identity_status }}
+        </span>
+      </div>
+    </div>
+
+    <div class="row g-4">
+      <!-- Step 1: Email OTP Verification -->
+      <div class="col-lg-6">
+        <div class="hc-card h-100">
+          <div class="hc-card-header">
+            <h6><i class="fa-solid fa-key text-primary me-2"></i>Step 1: Email OTP Verification</h6>
+            {% if me.email_verified %}
+              <span class="status-pill status-completed">Verified</span>
+            {% else %}
+              <span class="status-pill status-pending">Action Needed</span>
+            {% endif %}
+          </div>
+          <div class="hc-card-body">
+            {% if me.email_verified %}
+              <div class="text-center py-4">
+                <i class="fa-solid fa-circle-check text-success fs-1 mb-2"></i>
+                <h5 class="fw-bold">Email Verified</h5>
+                <p class="small text-muted mb-0">Your email identity (<strong>{{ me.email }}</strong>) has been confirmed via one-time passcode.</p>
+              </div>
+            {% else %}
+              <p class="small text-muted mb-3">
+                Confirm ownership of <strong>{{ me.email }}</strong> using a 6-digit time-limited OTP code (valid 10 minutes, max 5 tries).
+              </p>
+
+              {% if demo_otp %}
+              <div class="p-3 rounded-3 border border-primary bg-primary bg-opacity-10 mb-3 text-center">
+                <small class="text-primary fw-semibold d-block">Demo Mode Verification Code (No SMTP Configured)</small>
+                <div class="display-6 fw-bold text-primary" style="letter-spacing: 0.25em;">{{ demo_otp }}</div>
+              </div>
+              {% endif %}
+
+              <form method="POST" action="{{ url_for('verify_send_otp') }}" class="mb-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <button type="submit" class="btn btn-hc-outline w-100">
+                  <i class="fa-solid fa-paper-plane me-1"></i>Send / Resend 6-Digit OTP Code
+                </button>
+              </form>
+
+              <form method="POST" action="{{ url_for('verify_confirm_otp') }}" class="needs-validation" novalidate>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <label class="form-label">Enter 6-Digit Verification Code</label>
+                <div class="input-group">
+                  <input type="text" name="otp_code" class="form-control text-center fw-bold fs-5"
+                         style="letter-spacing: 0.2em;" required pattern="\d{6}" maxlength="6" placeholder="123456" />
+                  <button type="submit" class="btn btn-hc-primary px-4">Verify</button>
+                </div>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 2: Government / Medical ID Verification -->
+      <div class="col-lg-6">
+        <div class="hc-card h-100">
+          <div class="hc-card-header">
+            <h6><i class="fa-solid fa-id-card text-primary me-2"></i>Step 2: Government / Medical ID Proof</h6>
+            <span class="status-pill {% if me.identity_status == 'verified' %}status-completed{% elif me.identity_status == 'pending' %}status-ongoing{% elif me.identity_status == 'rejected' %}status-cancelled{% else %}status-pending{% endif %}">
+              {{ me.identity_status }}
+            </span>
+          </div>
+          <div class="hc-card-body">
+            {% if me.id_type and me.id_last4 %}
+            <div class="p-3 rounded-3 bg-light border mb-3 small">
+              <div class="d-flex justify-content-between align-items-center">
+                <div>
+                  <span class="text-muted">Submitted ID:</span>
+                  <strong class="text-dark ms-1">{{ me.id_type }}</strong>
+                  <span class="code-pill ms-1">&bull;&bull;&bull;&bull; {{ me.id_last4 }}</span>
+                </div>
+                {% if me.id_doc_filename %}
+                  <a href="{{ url_for('identity_document', user_id=me.id) }}" target="_blank" class="btn btn-sm btn-hc-outline">
+                    <i class="fa-regular fa-file-lines me-1"></i>View Doc
+                  </a>
+                {% endif %}
+              </div>
+              {% if me.identity_notes %}
+                <div class="mt-2 text-danger"><strong>Admin Note:</strong> {{ me.identity_notes }}</div>
+              {% endif %}
+              {% if me.verified_at and me.identity_status == 'verified' %}
+                <div class="mt-1 text-success"><i class="fa-solid fa-circle-check me-1"></i>Verified on {{ me.verified_at }}</div>
+              {% endif %}
+            </div>
+            {% endif %}
+
+            {% if me.identity_status == 'verified' %}
+              <div class="text-center py-3">
+                <i class="fa-solid fa-shield-halved text-success fs-1 mb-2"></i>
+                <h5 class="fw-bold">Identity Authenticated</h5>
+                <p class="small text-muted mb-0">Your identity document has been reviewed and approved. Raw ID numbers are hashed with HMAC-SHA256 for privacy.</p>
+              </div>
+            {% else %}
+              <form method="POST" action="{{ url_for('verify_submit_id') }}" enctype="multipart/form-data" class="needs-validation" novalidate>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <div class="mb-3">
+                  <label class="form-label">Identity Document Type *</label>
+                  <select name="id_type" class="form-select" required>
+                    <option value="">Select ID type...</option>
+                    {% for t in id_types %}
+                      <option value="{{ t }}" {% if me.id_type == t %}selected{% endif %}>{{ t }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">Identity Number *</label>
+                  <input type="text" name="id_number" class="form-control" required minlength="6" maxlength="25"
+                         placeholder="Stored securely as salted hash only" />
+                  <div class="form-text"><i class="fa-solid fa-lock text-success me-1"></i>Only the last 4 characters and an HMAC-SHA256 hash are stored.</div>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">Upload ID Proof (PNG, JPG, PDF — max 2 MB)</label>
+                  <input type="file" name="id_document" class="form-control" accept=".png,.jpg,.jpeg,.pdf" />
+                  <div class="form-text">Stored privately outside public folders; accessible only to you and Administrators.</div>
+                </div>
+                <button type="submit" class="btn btn-hc-primary w-100">
+                  <i class="fa-solid fa-upload me-1"></i>Submit for Admin Verification
+                </button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

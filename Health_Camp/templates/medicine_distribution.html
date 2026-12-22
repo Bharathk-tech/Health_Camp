@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+{% block title %}Medicine Distribution{% endblock %}
+{% block page_title %}Medicine Distribution{% endblock %}
+
+{% block content %}
+<div class="page-hero">
+  <div>
+    <h2>Dispense Medicines to Patients</h2>
+    <p>Stock automatically deducts inside an atomic transaction. Expired batches and over-issues are strictly blocked.</p>
+  </div>
+  <a href="{{ url_for('medicines') }}" class="btn btn-hc-outline">
+    <i class="fa-solid fa-pills me-1"></i>Back to Inventory
+  </a>
+</div>
+
+<div class="row g-4 mb-4">
+  <!-- Issue Form -->
+  <div class="col-lg-8">
+    <div class="hc-card h-100">
+      <div class="hc-card-header">
+        <h6><i class="fa-solid fa-hand-holding-medical text-primary me-2"></i>Issue Medicine Form</h6>
+        <span class="badge bg-success bg-opacity-10 text-success"><i class="fa-solid fa-shield-check me-1"></i>Expiry Verified</span>
+      </div>
+      <div class="hc-card-body">
+        <form method="POST" action="{{ url_for('medicine_distribute') }}" class="row g-3 needs-validation" novalidate>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+
+          <div class="col-md-6">
+            <label class="form-label">Select Patient *</label>
+            <select name="patient_id" class="form-select" required>
+              <option value="">Choose patient...</option>
+              {% for p in patients %}
+                <option value="{{ p.id }}">{{ p.patient_code }} — {{ p.full_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label">Health Camp (Optional)</label>
+            <select name="camp_id" class="form-select">
+              <option value="">Direct / Walk-in Dispensing</option>
+              {% for c in camps %}
+                <option value="{{ c.id }}">{{ c.camp_name }} ({{ c.camp_date }})</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="col-md-8">
+            <label class="form-label">Medicine Batch (In-Stock &amp; Non-Expired Only) *</label>
+            <select name="medicine_id" id="distMedicineSelect" class="form-select" required>
+              <option value="">Choose verified medicine...</option>
+              {% for m in available_medicines %}
+                <option value="{{ m.id }}"
+                        data-stock="{{ m.quantity_in_stock }}"
+                        data-unit="{{ m.unit }}"
+                        data-price="{{ m.unit_price }}"
+                        data-expiry="{{ m.expiry_date }}">
+                  {{ m.name }} — Batch {{ m.batch_number }} ({{ m.quantity_in_stock }} {{ m.unit }} left)
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label">Quantity to Issue *</label>
+            <input type="number" id="distQuantityInput" name="quantity_issued" class="form-control" required min="1" placeholder="Qty" />
+          </div>
+
+          <div class="col-12">
+            <div id="distStockPreview" class="p-3 rounded-3 bg-light border small text-muted">
+              Select a medicine to view available batch stock and unit price.
+            </div>
+          </div>
+
+          <div class="col-12">
+            <label class="form-label">Dosage / Dispensing Notes</label>
+            <input type="text" name="notes" class="form-control" maxlength="255" placeholder="e.g. 1 tablet twice daily after meals for 5 days" />
+          </div>
+
+          <div class="col-12">
+            <button type="submit" class="btn btn-hc-primary px-4">
+              <i class="fa-solid fa-check-circle me-1"></i>Dispense &amp; Update Stock
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Blocked Expired Batches Safety Panel -->
+  <div class="col-lg-4">
+    <div class="hc-card h-100 border-danger border-opacity-25">
+      <div class="hc-card-header bg-danger bg-opacity-10">
+        <h6 class="text-danger"><i class="fa-solid fa-ban me-2"></i>Blocked Expired Batches</h6>
+      </div>
+      <div class="hc-card-body">
+        {% if expired_blocked %}
+          <p class="small text-muted mb-3">These expired batches are automatically excluded from dispensing to safeguard patient health:</p>
+          <ul class="list-group list-group-flush">
+            {% for ex in expired_blocked %}
+            <li class="list-group-item px-0">
+              <div class="fw-semibold text-danger">{{ ex.name }}</div>
+              <small class="text-muted">Batch {{ ex.batch_number }} &bull; Expired {{ ex.expiry_date }} ({{ ex.quantity_in_stock }} {{ ex.unit }})</small>
+            </li>
+            {% endfor %}
+          </ul>
+          <a href="{{ url_for('medicines', alert='expired') }}" class="btn btn-sm btn-outline-danger w-100 mt-3 rounded-3">Manage Disposal</a>
+        {% else %}
+          <div class="text-center text-success py-4">
+            <i class="fa-solid fa-shield-check fs-1 mb-2 d-block"></i>
+            <strong class="d-block">No Expired Stock</strong>
+            <small class="text-muted">All inventory batches are within valid expiry dates.</small>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Filter & History Table -->
+<form method="GET" action="{{ url_for('medicine_distribution') }}" class="filter-bar">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-5">
+      <label class="form-label">Search History</label>
+      <input type="text" name="q" value="{{ q }}" class="form-control" placeholder="Distribution ID, medicine, patient..." />
+    </div>
+    <div class="col-6 col-md-3">
+      <label class="form-label">Health Camp</label>
+      <select name="camp_id" class="form-select">
+        <option value="">All Camps</option>
+        {% for c in camps %}
+          <option value="{{ c.id }}" {% if camp_id == c.id %}selected{% endif %}>{{ c.camp_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label">Date</label>
+      <input type="date" name="date" value="{{ dist_date }}" class="form-control" />
+    </div>
+    <div class="col-md-2 d-flex gap-2">
+      <button type="submit" class="btn btn-hc-primary flex-grow-1">Filter</button>
+      <a href="{{ url_for('medicine_distribution') }}" class="btn btn-hc-outline">Reset</a>
+    </div>
+  </div>
+</form>
+
+<div class="hc-card">
+  <div class="hc-card-header">
+    <h6><i class="fa-solid fa-list-check text-primary me-2"></i>Distribution History <span class="badge bg-primary bg-opacity-10 text-primary ms-1">{{ distributions|length }}</span></h6>
+    <a href="{{ url_for('export_report', report_type='distributions') }}" class="btn btn-sm btn-hc-outline">
+      <i class="fa-solid fa-file-csv me-1"></i>Export CSV
+    </a>
+  </div>
+  <div class="table-responsive">
+    <table class="table hc-table">
+      <thead>
+        <tr>
+          <th>Dist. ID</th>
+          <th>Patient</th>
+          <th>Medicine &amp; Batch</th>
+          <th>Quantity</th>
+          <th>Value</th>
+          <th>Camp / Notes</th>
+          <th>Issued By</th>
+          <th>Date</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in distributions %}
+        <tr>
+          <td><span class="code-pill">{{ d.distribution_code }}</span></td>
+          <td>
+            <a href="{{ url_for('patient_profile', patient_id=d.patient_id) }}" class="fw-semibold text-dark">{{ d.patient_name }}</a>
+            <div class="small text-muted">{{ d.patient_code }}</div>
+          </td>
+          <td>
+            <div class="fw-semibold">{{ d.medicine_name }}</div>
+            <small class="text-muted">Batch {{ d.batch_number }}</small>
+          </td>
+          <td class="fw-semibold">{{ d.quantity_issued }} {{ d.unit }}</td>
+          <td class="text-nowrap">₹{{ '%.2f'|format(d.total_amount) }}</td>
+          <td class="small">
+            <div>{{ d.camp_name or 'Direct' }}</div>
+            {% if d.notes %}<span class="text-muted">{{ d.notes }}</span>{% endif %}
+          </td>
+          <td class="small">{{ d.issued_by_name or 'System' }}</td>
+          <td class="small text-nowrap">{{ d.distributed_at.strftime('%d %b %Y, %H:%M') if d.distributed_at else '' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-center text-muted py-5">No medicine distribution records found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

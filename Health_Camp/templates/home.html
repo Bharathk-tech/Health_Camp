@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Community Health Camp Management System</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet" />
+  <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet" />
+</head>
+<body class="landing-body">
+
+  <!-- Sticky Navigation Bar -->
+  <nav class="navbar navbar-expand-lg fixed-top landing-nav py-3">
+    <div class="container">
+      <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('home') }}">
+        <div class="brand-icon" style="width:38px;height:38px;font-size:1.05rem;">
+          <i class="fa-solid fa-heart-pulse"></i>
+        </div>
+        <div class="lh-sm">
+          <span class="brand-title d-block fw-bold fs-6 text-dark">HealthCamp Pro</span>
+          <small class="text-primary fw-semibold" style="font-size:0.68rem;letter-spacing:0.05em;">COMMUNITY HEALTH</small>
+        </div>
+      </a>
+
+      <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#publicNavbar">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+
+      <div class="collapse navbar-collapse" id="publicNavbar">
+        <ul class="navbar-nav mx-auto mb-2 mb-lg-0">
+          <li class="nav-item"><a class="nav-link" href="#portals">Join Portal</a></li>
+          <li class="nav-item"><a class="nav-link" href="#insights">Live Visuals</a></li>
+          <li class="nav-item"><a class="nav-link" href="#about">About</a></li>
+          <li class="nav-item"><a class="nav-link" href="#services">Services</a></li>
+          <li class="nav-item"><a class="nav-link" href="#camps">Camps</a></li>
+          <li class="nav-item"><a class="nav-link" href="#contact">Contact</a></li>
+        </ul>
+        <div class="d-flex align-items-center gap-2">
+          {% if session.get('user_id') %}
+            {% if session.get('user_role') == 'patient' %}
+              <a href="{{ url_for('patient_portal') }}" class="btn btn-hc-primary">
+                <i class="fa-solid fa-hospital-user me-1"></i>My Patient Portal
+              </a>
+            {% else %}
+              <a href="{{ url_for('dashboard') }}" class="btn btn-hc-primary">
+                <i class="fa-solid fa-stethoscope me-1"></i>My Workspace
+              </a>
+            {% endif %}
+          {% else %}
+            <a href="{{ url_for('login') }}" class="btn btn-hc-outline">Log In</a>
+            <a href="#portals" class="btn btn-hc-primary">
+              Sign Up <i class="fa-solid fa-arrow-right ms-1"></i>
+            </a>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Hero Section -->
+  <section class="hero-section" style="background-image: url('{{ url_for('static', filename='images/hero-camp.jpg') }}');">
+    <div class="hero-overlay"></div>
+    <div class="container hero-content">
+      <div class="row align-items-center g-5">
+        <div class="col-lg-7">
+          <div class="hero-pill">
+            <i class="fa-solid fa-shield-heart text-info"></i>
+            Community Health Portal for Patients &amp; Doctors
+          </div>
+          <h1 class="hero-title">Smart Community Health Camp Management System</h1>
+          <p class="hero-subtitle">
+            Find upcoming neighborhood health camps, book doctor consultations, access your digital health
+            records, and collaborate on compassionate community care — all in one modern platform.
+          </p>
+          <div class="d-flex flex-wrap gap-3">
+            <a href="{{ url_for('login', role='patient') }}" class="btn btn-hc-primary btn-lg px-4">
+              <i class="fa-solid fa-hospital-user me-2"></i>Continue as Patient
+            </a>
+            <a href="{{ url_for('login', role='doctor') }}" class="btn btn-light text-primary fw-semibold btn-lg rounded-3 px-4">
+              <i class="fa-solid fa-user-doctor me-2"></i>Continue as Doctor
+            </a>
+          </div>
+          <p class="small text-light opacity-75 mt-3 mb-0">
+            New here?
+            <a href="{{ url_for('signup', role='patient') }}" class="text-white text-decoration-underline fw-semibold me-2">Sign up as a Patient</a>
+            &bull;
+            <a href="{{ url_for('signup', role='doctor') }}" class="text-white text-decoration-underline fw-semibold ms-2">Register as a Doctor</a>
+          </p>
+
+          <div class="hero-metrics">
+            <div class="hero-metric-card">
+              <strong>{{ summary.patients }}</strong>
+              <span>Registered Patients</span>
+            </div>
+            <div class="hero-metric-card">
+              <strong>{{ summary.doctors }}</strong>
+              <span>Active Doctors</span>
+            </div>
+            <div class="hero-metric-card">
+              <strong>{{ summary.camps }}</strong>
+              <span>Health Camps</span>
+            </div>
+            <div class="hero-metric-card">
+              <strong>{{ summary.medicines }}</strong>
+              <span>Medicines Tracked</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Floating Visual Role Selector Card -->
+        <div class="col-lg-5 d-none d-lg-block">
+          <div class="bg-white text-dark rounded-4 p-4 shadow-lg" style="border: 1px solid rgba(255,255,255,0.4);">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+              <div>
+                <span class="badge bg-primary bg-opacity-10 text-primary mb-1">Welcome</span>
+                <h5 class="fw-bold mb-0">How would you like to proceed?</h5>
+              </div>
+              <i class="fa-solid fa-hand-holding-medical fs-3 text-primary"></i>
+            </div>
+
+            <div class="p-3 rounded-3 border bg-light bg-opacity-75 mb-3">
+              <div class="d-flex align-items-center gap-3 mb-2">
+                <div class="kpi-icon blue" style="width:44px;height:44px;font-size:1.1rem;"><i class="fa-solid fa-hospital-user"></i></div>
+                <div>
+                  <h6 class="fw-bold mb-0">I am a Patient</h6>
+                  <small class="text-muted">Book camps, view records &amp; prescriptions</small>
+                </div>
+              </div>
+              <div class="d-flex gap-2">
+                <a href="{{ url_for('login', role='patient') }}" class="btn btn-sm btn-hc-primary flex-grow-1">Log In</a>
+                <a href="{{ url_for('signup', role='patient') }}" class="btn btn-sm btn-hc-outline flex-grow-1">Sign Up</a>
+              </div>
+            </div>
+
+            <div class="p-3 rounded-3 border bg-light bg-opacity-75">
+              <div class="d-flex align-items-center gap-3 mb-2">
+                <div class="kpi-icon teal" style="width:44px;height:44px;font-size:1.1rem;"><i class="fa-solid fa-user-doctor"></i></div>
+                <div>
+                  <h6 class="fw-bold mb-0">I am a Doctor</h6>
+                  <small class="text-muted">Manage appointments, vitals &amp; diagnoses</small>
+                </div>
+              </div>
+              <div class="d-flex gap-2">
+                <a href="{{ url_for('login', role='doctor') }}" class="btn btn-sm btn-hc-primary flex-grow-1">Log In</a>
+                <a href="{{ url_for('signup', role='doctor') }}" class="btn btn-sm btn-hc-outline flex-grow-1">Sign Up</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Patient & Doctor Portal Selection Section (Visible on all devices) -->
+  <section id="portals" class="section-pad bg-white">
+    <div class="container">
+      <div class="text-center mx-auto mb-5" style="max-width:680px;">
+        <span class="section-eyebrow">Get Started</span>
+        <h2 class="fw-bold display-6 mb-2">Log In or Sign Up as a Patient or Doctor</h2>
+        <p class="text-muted mb-0">Choose your dedicated experience to access health camps, appointments, and digital care records.</p>
+      </div>
+
+      <div class="row g-4 justify-content-center">
+        <div class="col-md-6 col-lg-5">
+          <div class="feature-card p-4 p-md-5 text-center border-2">
+            <div class="feature-icon mx-auto mb-3" style="width:68px;height:68px;font-size:1.75rem;">
+              <i class="fa-solid fa-hospital-user"></i>
+            </div>
+            <h4 class="fw-bold mb-2">Patient Portal</h4>
+            <p class="text-muted mb-4">
+              Register in under a minute to reserve health camp appointments, check your visit schedule,
+              download printable health reports, and track medicines issued to you.
+            </p>
+            <ul class="list-unstyled text-start small text-muted mb-4 mx-auto" style="max-width:300px;">
+              <li class="mb-2"><i class="fa-solid fa-circle-check text-primary me-2"></i>Auto-generated Patient ID (<code>PAT-XXXX</code>)</li>
+              <li class="mb-2"><i class="fa-solid fa-circle-check text-primary me-2"></i>Self-service appointment booking &amp; cancel</li>
+              <li><i class="fa-solid fa-circle-check text-primary me-2"></i>Private access to your own medical records</li>
+            </ul>
+            <div class="d-grid gap-2 d-sm-flex justify-content-center">
+              <a href="{{ url_for('login', role='patient') }}" class="btn btn-hc-primary px-4">Patient Log In</a>
+              <a href="{{ url_for('signup', role='patient') }}" class="btn btn-hc-outline px-4">Patient Sign Up</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-md-6 col-lg-5">
+          <div class="feature-card p-4 p-md-5 text-center border-2">
+            <div class="feature-icon mx-auto mb-3" style="width:68px;height:68px;font-size:1.75rem;background:var(--hc-teal-soft);color:var(--hc-teal);">
+              <i class="fa-solid fa-user-doctor"></i>
+            </div>
+            <h4 class="fw-bold mb-2">Doctor Portal</h4>
+            <p class="text-muted mb-4">
+              Join our network of volunteer and specialist physicians to coordinate assigned camps,
+              review patient consultations, enter vitals and diagnoses, and issue prescriptions.
+            </p>
+            <ul class="list-unstyled text-start small text-muted mb-4 mx-auto" style="max-width:300px;">
+              <li class="mb-2"><i class="fa-solid fa-circle-check text-success me-2"></i>Verified Doctor ID (<code>DOC-XXXX</code>)</li>
+              <li class="mb-2"><i class="fa-solid fa-circle-check text-success me-2"></i>Conflict-free camp consultation queues</li>
+              <li><i class="fa-solid fa-circle-check text-success me-2"></i>Digital health records &amp; medicine dispensing</li>
+            </ul>
+            <div class="d-grid gap-2 d-sm-flex justify-content-center">
+              <a href="{{ url_for('login', role='doctor') }}" class="btn btn-hc-primary px-4">Doctor Log In</a>
+              <a href="{{ url_for('signup', role='doctor') }}" class="btn btn-hc-outline px-4">Doctor Sign Up</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Live Community Health Visual Insights (Chart.js powered by MySQL) -->
+  <section id="insights" class="section-pad" style="background: var(--hc-canvas);">
+    <div class="container">
+      <div class="text-center mx-auto mb-5" style="max-width:680px;">
+        <span class="section-eyebrow">Live Web Visuals</span>
+        <h2 class="fw-bold display-6 mb-2">Community Care Impact at a Glance</h2>
+        <p class="text-muted mb-0">Real-time charts reflecting active outreach camps, appointments, and medical specialties.</p>
+      </div>
+
+      <div class="row g-4">
+        <div class="col-lg-7">
+          <div class="hc-card h-100">
+            <div class="hc-card-header">
+              <h6><i class="fa-solid fa-chart-area text-primary me-2"></i>Appointments Across Recent Health Camps</h6>
+              <span class="badge bg-primary bg-opacity-10 text-primary">Live Data</span>
+            </div>
+            <div class="hc-card-body">
+              <div class="chart-wrap">
+                <canvas id="homeCampChart"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-5">
+          <div class="hc-card h-100">
+            <div class="hc-card-header">
+              <h6><i class="fa-solid fa-chart-pie text-primary me-2"></i>Active Doctor Specializations</h6>
+            </div>
+            <div class="hc-card-body">
+              <div class="chart-wrap">
+                <canvas id="homeSpecChart"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- About Section -->
+  <section id="about" class="section-pad bg-white">
+    <div class="container">
+      <div class="row align-items-center g-5">
+        <div class="col-lg-6">
+          <div class="about-image-frame">
+            <img src="{{ url_for('static', filename='images/about-camp.jpg') }}"
+                 alt="Physician consulting patient at a modern community health camp"
+                 class="img-fluid w-100" style="object-fit:cover;max-height:440px;" />
+            <div class="about-floating-badge">
+              <div class="kpi-icon teal" style="width:44px;height:44px;">
+                <i class="fa-solid fa-file-shield"></i>
+              </div>
+              <div class="lh-sm">
+                <strong class="d-block text-dark">Confidential &amp; Role-Protected</strong>
+                <small class="text-muted">Encrypted passwords &amp; private portals</small>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-6">
+          <span class="section-eyebrow">About the Platform</span>
+          <h2 class="fw-bold display-6 mb-3">Connected Community Healthcare, Simplified</h2>
+          <p class="text-muted mb-3">
+            Community health camps bridge vital care gaps across neighborhoods — yet paper registers
+            and disconnected tracking slow doctors down and leave patients without follow-up records.
+          </p>
+          <p class="text-muted mb-4">
+            HealthCamp Pro brings patients, volunteer doctors, and outreach teams onto a unified
+            platform with instant camp booking, digital prescriptions, and expiry-verified medicine tracking.
+          </p>
+          <div class="row g-3">
+            <div class="col-sm-6">
+              <div class="d-flex align-items-start gap-3">
+                <div class="kpi-icon blue" style="width:40px;height:40px;font-size:1rem;"><i class="fa-solid fa-calendar-check"></i></div>
+                <div>
+                  <h6 class="fw-bold mb-1">Instant Camp Booking</h6>
+                  <small class="text-muted">Avoid queues and double-bookings automatically.</small>
+                </div>
+              </div>
+            </div>
+            <div class="col-sm-6">
+              <div class="d-flex align-items-start gap-3">
+                <div class="kpi-icon teal" style="width:40px;height:40px;font-size:1rem;"><i class="fa-solid fa-shield-virus"></i></div>
+                <div>
+                  <h6 class="fw-bold mb-1">Verified Pharmacy</h6>
+                  <small class="text-muted">Real-time batch expiry and stock-level checks.</small>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Health Services Section -->
+  <section id="services" class="section-pad" style="background: var(--hc-canvas);">
+    <div class="container">
+      <div class="row align-items-end mb-5 g-3">
+        <div class="col-lg-7">
+          <span class="section-eyebrow">Health Services</span>
+          <h2 class="fw-bold display-6 mb-0">Preventive &amp; Multi-Specialty Outreach Programs</h2>
+        </div>
+        <div class="col-lg-5 text-lg-end">
+          <p class="text-muted mb-0">Accessible care delivered across urban wards and local community halls.</p>
+        </div>
+      </div>
+
+      <div class="row g-4">
+        <div class="col-md-6 col-lg-3">
+          <div class="service-card bg-white">
+            <i class="fa-solid fa-stethoscope fs-3 text-primary mb-3"></i>
+            <h6 class="fw-bold">General Checkups</h6>
+            <p class="small text-muted mb-0">Outpatient fever triage, vitals monitoring, physical examinations, and referral guidance.</p>
+          </div>
+        </div>
+        <div class="col-md-6 col-lg-3">
+          <div class="service-card bg-white">
+            <i class="fa-solid fa-heart-circle-check fs-3 text-danger mb-3"></i>
+            <h6 class="fw-bold">Cardiac &amp; BP Screening</h6>
+            <p class="small text-muted mb-0">Hypertension detection, cardiovascular risk profiling, and ongoing follow-up care.</p>
+          </div>
+        </div>
+        <div class="col-md-6 col-lg-3">
+          <div class="service-card bg-white">
+            <i class="fa-solid fa-children fs-3 text-success mb-3"></i>
+            <h6 class="fw-bold">Pediatric &amp; Maternal Care</h6>
+            <p class="small text-muted mb-0">Child growth checks, nutrition counseling, anemia screening, and women's wellness clinics.</p>
+          </div>
+        </div>
+        <div class="col-md-6 col-lg-3">
+          <div class="service-card bg-white">
+            <i class="fa-solid fa-eye fs-3 text-info mb-3"></i>
+            <h6 class="fw-bold">Vision &amp; Free Pharmacy</h6>
+            <p class="small text-muted mb-0">Visual acuity tests, cataract screening, and distribution of verified essential medicines.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Upcoming Camps Section (Live DB Data) -->
+  <section id="camps" class="section-pad bg-white">
+    <div class="container">
+      <div class="text-center mx-auto mb-5" style="max-width:650px;">
+        <span class="section-eyebrow">Live Schedule</span>
+        <h2 class="fw-bold display-6 mb-2">Upcoming Community Health Camps</h2>
+        <p class="text-muted mb-0">Sign up as a patient to reserve your consultation slot at an upcoming camp.</p>
+      </div>
+
+      {% if upcoming_camps %}
+        <div class="row g-4">
+          {% for camp in upcoming_camps %}
+            <div class="col-md-4">
+              <div class="hc-card h-100 p-4 d-flex flex-column">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                  <span class="code-pill">{{ camp.camp_code }}</span>
+                  <span class="status-pill status-{{ camp.status }}">{{ camp.status }}</span>
+                </div>
+                <h5 class="fw-bold mb-2">{{ camp.camp_name }}</h5>
+                <p class="small text-muted mb-2"><i class="fa-solid fa-location-dot text-primary me-2"></i>{{ camp.location }}</p>
+                <p class="small text-muted mb-3"><i class="fa-regular fa-calendar text-primary me-2"></i>{{ camp.camp_date }} &bull; {{ camp.start_time|hhmm }} - {{ camp.end_time|hhmm }}</p>
+                <div class="mt-auto pt-3 border-top d-flex justify-content-between align-items-center">
+                  <small class="text-muted fw-semibold"><i class="fa-solid fa-users me-1"></i>Capacity: {{ camp.capacity }}</small>
+                  <a href="{{ url_for('signup', role='patient') }}" class="btn btn-sm btn-hc-outline">Book Slot</a>
+                </div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="hc-card p-5 text-center">
+          <i class="fa-solid fa-tent fs-1 text-primary opacity-50 mb-3"></i>
+          <h5 class="fw-bold">No Upcoming Camps Scheduled Right Now</h5>
+          <p class="text-muted mb-3">
+            {% if not db_ready %}
+              Verify MySQL is running and <code>database.sql</code> is imported to show live camp schedules.
+            {% else %}
+              Check back soon for new community health camps near you.
+            {% endif %}
+          </p>
+          <a href="{{ url_for('signup', role='patient') }}" class="btn btn-hc-primary">Create Patient Account</a>
+        </div>
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- Contact Section -->
+  <section id="contact" class="section-pad" style="background: var(--hc-canvas);">
+    <div class="container">
+      <div class="row g-5 align-items-start">
+        <div class="col-lg-5">
+          <span class="section-eyebrow">Contact Us</span>
+          <h2 class="fw-bold display-6 mb-3">Questions About Camps or Volunteering?</h2>
+          <p class="text-muted mb-4">
+            Reach out if you would like to host a community health camp in your neighborhood, volunteer as a doctor, or inquire about services.
+          </p>
+          <div class="d-flex flex-column gap-3">
+            <div class="d-flex gap-3 align-items-center">
+              <div class="kpi-icon blue" style="width:44px;height:44px;font-size:1rem;"><i class="fa-solid fa-location-dot"></i></div>
+              <div>
+                <small class="text-muted d-block">Headquarters</small>
+                <strong class="text-dark">{{ app_config.ORG_ADDRESS }}</strong>
+              </div>
+            </div>
+            <div class="d-flex gap-3 align-items-center">
+              <div class="kpi-icon teal" style="width:44px;height:44px;font-size:1rem;"><i class="fa-solid fa-phone"></i></div>
+              <div>
+                <small class="text-muted d-block">Helpline</small>
+                <strong class="text-dark">{{ app_config.ORG_PHONE }}</strong>
+              </div>
+            </div>
+            <div class="d-flex gap-3 align-items-center">
+              <div class="kpi-icon green" style="width:44px;height:44px;font-size:1rem;"><i class="fa-solid fa-envelope"></i></div>
+              <div>
+                <small class="text-muted d-block">Email</small>
+                <strong class="text-dark">{{ app_config.ORG_EMAIL }}</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-lg-7">
+          {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+              {% for category, message in messages %}
+                <div class="alert alert-{{ category }} alert-hc alert-dismissible fade show mb-3" role="alert">
+                  {{ message }}
+                  <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+              {% endfor %}
+            {% endif %}
+          {% endwith %}
+
+          <div class="hc-card p-4 p-md-5">
+            <form method="POST" action="{{ url_for('contact') }}" class="row g-3 needs-validation" novalidate>
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+              <div class="col-md-6">
+                <label class="form-label">Full Name *</label>
+                <input type="text" name="name" class="form-control" required placeholder="Your full name" />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Email Address *</label>
+                <input type="email" name="email" class="form-control" required placeholder="you@example.com" />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Phone Number</label>
+                <input type="tel" name="phone" class="form-control" placeholder="+91 98765 43210" />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Subject *</label>
+                <input type="text" name="subject" class="form-control" required placeholder="Camp inquiry / volunteering" />
+              </div>
+              <div class="col-12">
+                <label class="form-label">Message *</label>
+                <textarea name="message" rows="4" class="form-control" required placeholder="Share your inquiry or camp details..."></textarea>
+              </div>
+              <div class="col-12">
+                <button type="submit" class="btn btn-hc-primary px-4">
+                  <i class="fa-solid fa-paper-plane me-2"></i>Send Message
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="landing-footer">
+    <div class="container">
+      <div class="row g-4 pb-4 border-bottom border-secondary border-opacity-25">
+        <div class="col-lg-4">
+          <div class="d-flex align-items-center gap-2 mb-3">
+            <div class="brand-icon" style="width:38px;height:38px;font-size:1rem;"><i class="fa-solid fa-heart-pulse"></i></div>
+            <strong class="text-white fs-5 brand-title">HealthCamp Pro</strong>
+          </div>
+          <p class="small mb-0">
+            Smart Community Health Camp Management System — connecting patients and doctors
+            through accessible camps, digital health records, and verified pharmacy care.
+          </p>
+        </div>
+        <div class="col-6 col-lg-2">
+          <h6 class="text-white fw-bold mb-3">Explore</h6>
+          <ul class="list-unstyled small d-flex flex-column gap-2">
+            <li><a href="#insights">Live Visuals</a></li>
+            <li><a href="#about">About</a></li>
+            <li><a href="#services">Services</a></li>
+            <li><a href="#camps">Upcoming Camps</a></li>
+          </ul>
+        </div>
+        <div class="col-6 col-lg-3">
+          <h6 class="text-white fw-bold mb-3">Patients</h6>
+          <ul class="list-unstyled small d-flex flex-column gap-2">
+            <li><a href="{{ url_for('login', role='patient') }}">Patient Log In</a></li>
+            <li><a href="{{ url_for('signup', role='patient') }}">Patient Sign Up</a></li>
+            <li><a href="#camps">Browse Health Camps</a></li>
+          </ul>
+        </div>
+        <div class="col-lg-3">
+          <h6 class="text-white fw-bold mb-3">Doctors</h6>
+          <ul class="list-unstyled small d-flex flex-column gap-2">
+            <li><a href="{{ url_for('login', role='doctor') }}">Doctor Log In</a></li>
+            <li><a href="{{ url_for('signup', role='doctor') }}">Register as a Doctor</a></li>
+            <li><a href="#contact">Volunteer Inquiry</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="d-flex flex-wrap justify-content-between align-items-center pt-4 gap-2 small">
+        <span>&copy; {{ current_year }} Smart Community Health Camp Management System.</span>
+        <div class="d-flex align-items-center gap-3">
+          <span class="text-secondary">Built with Flask, MySQL &amp; Bootstrap 5</span>
+          <span class="text-secondary">|</span>
+          <a href="{{ url_for('admin_login') }}" class="text-info fw-semibold">
+            <i class="fa-solid fa-shield-halved me-1"></i>Admin Access
+          </a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  <script>
+    const homeCharts = {{ home_charts | tojson }};
+    Chart.defaults.font.family = "Inter, sans-serif";
+    Chart.defaults.color = "#64748b";
+
+    new Chart(document.getElementById("homeCampChart"), {
+      type: "bar",
+      data: {
+        labels: homeCharts.camp_labels.length ? homeCharts.camp_labels : ["No Camps Yet"],
+        datasets: [{
+          label: "Active Patient Appointments",
+          data: homeCharts.camp_appts.length ? homeCharts.camp_appts : [0],
+          backgroundColor: "rgba(29, 111, 235, 0.85)",
+          borderRadius: 8,
+          maxBarThickness: 44
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          y: { beginAtZero: true, grid: { color: "#eef2f7" }, ticks: { precision: 0 } },
+          x: { grid: { display: false } }
+        }
+      }
+    });
+
+    new Chart(document.getElementById("homeSpecChart"), {
+      type: "doughnut",
+      data: {
+        labels: homeCharts.spec_labels.length ? homeCharts.spec_labels : ["General"],
+        datasets: [{
+          data: homeCharts.spec_counts.length ? homeCharts.spec_counts : [1],
+          backgroundColor: ["#1d6feb", "#0ea5a4", "#0b2545", "#16a34a", "#f59e0b"],
+          borderWidth: 2,
+          borderColor: "#fff"
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: "62%",
+        plugins: { legend: { position: "bottom" } }
+      }
+    });
+  </script>
+</body>
+</html>

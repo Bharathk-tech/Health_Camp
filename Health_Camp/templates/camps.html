@@ -1,0 +1,244 @@
+{% extends "base.html" %}
+{% block title %}Health Camps{% endblock %}
+{% block page_title %}Health Camp Management{% endblock %}
+
+{% block content %}
+<div class="page-hero">
+  <div>
+    <h2>Community Health Camps</h2>
+    <p>Organize schedules, venues, capacities, assigned doctors, and track upcoming or completed camps.</p>
+  </div>
+  {% if session.get('user_role') in ('admin', 'staff') %}
+  <button type="button" class="btn btn-hc-primary" data-bs-toggle="modal" data-bs-target="#addCampModal">
+    <i class="fa-solid fa-plus me-1"></i>Create Health Camp
+  </button>
+  {% endif %}
+</div>
+
+<!-- Status Quick Filter Pills -->
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <a href="{{ url_for('camps') }}" class="btn btn-sm {% if not status %}btn-hc-primary{% else %}btn-hc-outline{% endif %}">
+    All Camps
+  </a>
+  {% for st in camp_statuses %}
+  <a href="{{ url_for('camps', status=st, q=q) }}" class="btn btn-sm text-capitalize {% if status == st %}btn-hc-primary{% else %}btn-hc-outline{% endif %}">
+    {{ st }} <span class="badge bg-white bg-opacity-25 text-reset ms-1">{{ counts_map.get(st, 0) }}</span>
+  </a>
+  {% endfor %}
+</div>
+
+<form method="GET" action="{{ url_for('camps') }}" class="filter-bar">
+  <input type="hidden" name="status" value="{{ status }}" />
+  <div class="row g-2 align-items-end">
+    <div class="col-md-9">
+      <label class="form-label">Search Health Camps</label>
+      <input type="text" name="q" value="{{ q }}" class="form-control" placeholder="Camp name, Camp ID, or venue location..." />
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button type="submit" class="btn btn-hc-primary flex-grow-1"><i class="fa-solid fa-magnifying-glass me-1"></i>Search</button>
+      <a href="{{ url_for('camps') }}" class="btn btn-hc-outline">Reset</a>
+    </div>
+  </div>
+</form>
+
+<div class="row g-4">
+  {% for c in camps %}
+  {% set pct = ((c.booked_count / c.capacity) * 100) if c.capacity else 0 %}
+  <div class="col-md-6 col-xl-4">
+    <div class="hc-card h-100 d-flex flex-column">
+      <div class="p-4 flex-grow-1">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <span class="code-pill">{{ c.camp_code }}</span>
+          <span class="status-pill status-{{ c.status }}">{{ c.status }}</span>
+        </div>
+        <h5 class="fw-bold mb-2">{{ c.camp_name }}</h5>
+        <p class="small text-muted mb-2"><i class="fa-solid fa-location-dot text-primary me-2"></i>{{ c.location }}</p>
+        <p class="small text-muted mb-2"><i class="fa-regular fa-calendar text-primary me-2"></i>{{ c.camp_date }} &bull; {{ c.start_time|hhmm }} - {{ c.end_time|hhmm }}</p>
+        <p class="small text-muted mb-3">
+          <i class="fa-solid fa-user-doctor text-teal me-2"></i>
+          {% if c.doctor_names %}{{ c.doctor_names }}{% else %}No doctors assigned yet{% endif %}
+        </p>
+        {% if c.description %}
+          <p class="small text-secondary mb-3">{{ c.description }}</p>
+        {% endif %}
+
+        <div class="mt-auto">
+          <div class="d-flex justify-content-between small fw-semibold mb-1">
+            <span class="text-muted">Capacity Utilization</span>
+            <span>{{ c.booked_count }} / {{ c.capacity }}</span>
+          </div>
+          <div class="progress" style="height:8px;border-radius:999px;">
+            <div class="progress-bar {% if pct >= 90 %}bg-danger{% elif pct >= 60 %}bg-warning{% else %}bg-primary{% endif %}"
+                 style="width: {{ [pct, 100]|min }}%;"></div>
+          </div>
+        </div>
+      </div>
+
+      {% if session.get('user_role') in ('admin', 'staff') %}
+      <div class="px-4 py-3 border-top bg-light bg-opacity-50 d-flex justify-content-end gap-2 rounded-bottom-4">
+        <button type="button" class="btn btn-sm btn-hc-outline btn-edit-camp"
+                data-bs-toggle="modal" data-bs-target="#editCampModal"
+                data-action="{{ url_for('camp_edit', camp_id=c.id) }}"
+                data-camp-name="{{ c.camp_name }}"
+                data-location="{{ c.location }}"
+                data-camp-date="{{ c.camp_date }}"
+                data-start-time="{{ c.start_time|hhmm }}"
+                data-end-time="{{ c.end_time|hhmm }}"
+                data-capacity="{{ c.capacity }}"
+                data-status="{{ c.status }}"
+                data-description="{{ c.description or '' }}">
+          <i class="fa-regular fa-pen-to-square me-1"></i>Edit
+        </button>
+        {% if session.get('user_role') == 'admin' %}
+        <button type="button" class="btn btn-sm btn-outline-danger rounded-3"
+                data-bs-toggle="modal" data-bs-target="#confirmDeleteModal"
+                data-action="{{ url_for('camp_delete', camp_id=c.id) }}"
+                data-label="health camp {{ c.camp_name }} ({{ c.camp_code }})">
+          <i class="fa-regular fa-trash-can"></i>
+        </button>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  {% else %}
+  <div class="col-12">
+    <div class="hc-card empty-state">
+      <i class="fa-solid fa-tent d-block"></i>
+      <h6>No health camps found</h6>
+      <p class="small mb-0">Try another filter or schedule a new community health camp.</p>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{% if session.get('user_role') in ('admin', 'staff') %}
+<!-- Add Camp Modal -->
+<div class="modal fade" id="addCampModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <form method="POST" action="{{ url_for('camp_add') }}" class="modal-content needs-validation" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="fa-solid fa-tent text-primary me-2"></i>Create New Health Camp</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body row g-3">
+        <div class="col-md-6">
+          <label class="form-label">Camp Name *</label>
+          <input type="text" name="camp_name" class="form-control" required placeholder="e.g. Ward Health Screening Camp" />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Location / Venue *</label>
+          <input type="text" name="location" class="form-control" required placeholder="Community Hall, Area" />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Camp Date *</label>
+          <input type="date" name="camp_date" class="form-control" required value="{{ today_iso() }}" />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Start Time *</label>
+          <input type="time" name="start_time" class="form-control" required value="09:00" />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">End Time *</label>
+          <input type="time" name="end_time" class="form-control" required value="14:00" />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Capacity (Max Patients) *</label>
+          <input type="number" name="capacity" class="form-control" required min="1" max="10000" value="150" />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Camp Status</label>
+          <select name="status" class="form-select">
+            {% for st in camp_statuses %}
+              <option value="{{ st }}" class="text-capitalize">{{ st|capitalize }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12">
+          <label class="form-label">Description</label>
+          <textarea name="description" rows="3" class="form-control" placeholder="Screening services, free medicines, target community..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-hc-outline" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-hc-primary">Create Camp</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Edit Camp Modal -->
+<div class="modal fade" id="editCampModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <form id="editCampForm" method="POST" action="" class="modal-content needs-validation" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="fa-regular fa-pen-to-square text-primary me-2"></i>Edit Health Camp</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body row g-3">
+        <div class="col-md-6">
+          <label class="form-label">Camp Name *</label>
+          <input type="text" name="camp_name" id="edCampName" class="form-control" required />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Location / Venue *</label>
+          <input type="text" name="location" id="edCampLoc" class="form-control" required />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Camp Date *</label>
+          <input type="date" name="camp_date" id="edCampDate" class="form-control" required />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Start Time *</label>
+          <input type="time" name="start_time" id="edCampStart" class="form-control" required />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">End Time *</label>
+          <input type="time" name="end_time" id="edCampEnd" class="form-control" required />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Capacity *</label>
+          <input type="number" name="capacity" id="edCampCap" class="form-control" required min="1" max="10000" />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Camp Status</label>
+          <select name="status" id="edCampStatus" class="form-select">
+            {% for st in camp_statuses %}
+              <option value="{{ st }}">{{ st|capitalize }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12">
+          <label class="form-label">Description</label>
+          <textarea name="description" id="edCampDesc" rows="3" class="form-control"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-hc-outline" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-hc-primary">Update Camp</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  document.querySelectorAll(".btn-edit-camp").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.getElementById("editCampForm").action = btn.dataset.action;
+      document.getElementById("edCampName").value = btn.dataset.campName || "";
+      document.getElementById("edCampLoc").value = btn.dataset.location || "";
+      document.getElementById("edCampDate").value = btn.dataset.campDate || "";
+      document.getElementById("edCampStart").value = btn.dataset.startTime || "";
+      document.getElementById("edCampEnd").value = btn.dataset.endTime || "";
+      document.getElementById("edCampCap").value = btn.dataset.capacity || "100";
+      document.getElementById("edCampStatus").value = btn.dataset.status || "upcoming";
+      document.getElementById("edCampDesc").value = btn.dataset.description || "";
+    });
+  });
+</script>
+{% endblock %}

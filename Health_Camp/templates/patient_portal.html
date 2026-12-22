@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Patient Portal | HealthCamp Pro</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet" />
+  <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet" />
+</head>
+<body style="background: var(--hc-canvas);">
+  <!-- Top Bar -->
+  <nav class="navbar bg-white border-bottom sticky-top py-3 no-print">
+    <div class="container">
+      <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('home') }}">
+        <div class="brand-icon" style="width:38px;height:38px;font-size:1rem;"><i class="fa-solid fa-heart-pulse"></i></div>
+        <div class="lh-sm">
+          <strong class="brand-title d-block fs-6 text-dark">HealthCamp Pro</strong>
+          <small class="text-primary fw-semibold" style="font-size:0.68rem;">MY PATIENT PORTAL</small>
+        </div>
+      </a>
+      <div class="d-flex align-items-center gap-2">
+        <a href="{{ url_for('verify_identity') }}" class="btn btn-sm {% if my_identity.identity_status == 'verified' and my_identity.email_verified %}btn-outline-success{% else %}btn-warning{% endif %} rounded-3">
+          <i class="fa-solid {% if my_identity.identity_status == 'verified' and my_identity.email_verified %}fa-shield-check{% else %}fa-fingerprint{% endif %} me-1"></i>
+          {{ 'Verified ID' if (my_identity.identity_status == 'verified' and my_identity.email_verified) else 'Verify Identity' }}
+        </a>
+        <a href="{{ url_for('home') }}" class="btn btn-sm btn-hc-outline d-none d-sm-inline-flex">Homepage</a>
+        <form method="POST" action="{{ url_for('logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit" class="btn btn-sm btn-outline-danger rounded-3">
+            <i class="fa-solid fa-right-from-bracket me-1"></i>Sign Out
+          </button>
+        </form>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container py-4">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="mb-3 no-print">
+          {% for category, message in messages %}
+            {% set alert_type = 'danger' if category == 'error' else category %}
+            <div class="alert alert-{{ alert_type }} alert-hc alert-dismissible fade show" role="alert">
+              {{ message }}
+              <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    {% if not my_identity.email_verified or my_identity.identity_status != 'verified' %}
+    <div class="alert alert-warning alert-hc d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 no-print">
+      <div>
+        <i class="fa-solid fa-shield-halved me-2"></i>
+        <strong>Complete Identity Authentication:</strong>
+        {% if not my_identity.email_verified %}Email OTP pending.{% endif %}
+        ID status: <strong class="text-capitalize">{{ my_identity.identity_status }}</strong>.
+      </div>
+      <a href="{{ url_for('verify_identity') }}" class="btn btn-sm btn-dark rounded-3">Verify Now</a>
+    </div>
+    {% endif %}
+
+    <!-- Welcome Banner -->
+    <div class="profile-banner d-flex flex-wrap align-items-center justify-content-between gap-3">
+      <div class="d-flex align-items-center gap-3">
+        <div class="profile-avatar-lg">{{ patient.full_name[:1] | upper }}</div>
+        <div>
+          <div class="d-flex gap-2 mb-1">
+            <span class="badge bg-white bg-opacity-25">{{ patient.patient_code }}</span>
+            <span class="badge bg-danger"><i class="fa-solid fa-droplet me-1"></i>{{ patient.blood_group }}</span>
+          </div>
+          <h2 class="fw-bold mb-1">Hello, {{ patient.full_name }}</h2>
+          <p class="mb-0 small text-white-50">{{ patient.age }} Years &bull; {{ patient.gender }} &bull; {{ patient.phone }}</p>
+        </div>
+      </div>
+      <div class="d-flex gap-2 no-print">
+        <button type="button" class="btn btn-light rounded-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#bookApptModal">
+          <i class="fa-solid fa-calendar-plus text-primary me-1"></i>Book Health Camp Slot
+        </button>
+      </div>
+    </div>
+
+    <!-- Summary Cards -->
+    <div class="row g-3 mb-4">
+      <div class="col-6 col-md-3">
+        <div class="kpi-card">
+          <div><div class="kpi-label">Appointments</div><div class="kpi-value">{{ appointments|length }}</div></div>
+          <div class="kpi-icon blue"><i class="fa-solid fa-calendar-check"></i></div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="kpi-card">
+          <div><div class="kpi-label">Health Records</div><div class="kpi-value">{{ records|length }}</div></div>
+          <div class="kpi-icon teal"><i class="fa-solid fa-file-medical"></i></div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="kpi-card">
+          <div><div class="kpi-label">Medicines Issued</div><div class="kpi-value">{{ distributions|length }}</div></div>
+          <div class="kpi-icon green"><i class="fa-solid fa-pills"></i></div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="kpi-card">
+          <div><div class="kpi-label">Upcoming Camps</div><div class="kpi-value">{{ upcoming_camps|length }}</div></div>
+          <div class="kpi-icon amber"><i class="fa-solid fa-tent"></i></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- My Appointments -->
+    <div class="hc-card mb-4">
+      <div class="hc-card-header">
+        <h6><i class="fa-solid fa-calendar-check text-primary me-2"></i>My Appointments</h6>
+        <button type="button" class="btn btn-sm btn-hc-primary no-print" data-bs-toggle="modal" data-bs-target="#bookApptModal">Book New</button>
+      </div>
+      <div class="table-responsive">
+        <table class="table hc-table">
+          <thead>
+            <tr>
+              <th>Appt #</th>
+              <th>Health Camp</th>
+              <th>Doctor</th>
+              <th>Date &amp; Time</th>
+              <th>Status</th>
+              <th class="text-end no-print">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for a in appointments %}
+            <tr>
+              <td><span class="code-pill">{{ a.appointment_number }}</span></td>
+              <td>
+                <div class="fw-semibold">{{ a.camp_name }}</div>
+                <small class="text-muted">{{ a.location }}</small>
+              </td>
+              <td>
+                <div class="fw-semibold">{{ a.doctor_name }}</div>
+                <small class="text-muted">{{ a.specialization }}</small>
+              </td>
+              <td class="text-nowrap">{{ a.appointment_date }} <small class="text-muted">{{ a.appointment_time|hhmm }}</small></td>
+              <td><span class="status-pill status-{{ a.status }}">{{ a.status }}</span></td>
+              <td class="text-end no-print">
+                {% if a.status in ('pending', 'confirmed') %}
+                  <form method="POST" action="{{ url_for('patient_portal_cancel', appt_id=a.id) }}" class="d-inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-3">Cancel</button>
+                  </form>
+                {% else %}
+                  <span class="text-muted small">—</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="text-center text-muted py-4">You have no appointments yet. Click "Book Health Camp Slot" to reserve one!</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- My Health Records -->
+    <div class="hc-card mb-4">
+      <div class="hc-card-header">
+        <h6><i class="fa-solid fa-file-medical text-primary me-2"></i>My Digital Health Records &amp; Prescriptions</h6>
+        <span class="badge bg-success bg-opacity-10 text-success"><i class="fa-solid fa-lock me-1"></i>Private to You</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table hc-table">
+          <thead>
+            <tr>
+              <th>Record ID</th>
+              <th>Date</th>
+              <th>Doctor / Camp</th>
+              <th>Vitals</th>
+              <th>Diagnosis &amp; Rx</th>
+              <th class="text-end no-print">Print</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in records %}
+            <tr>
+              <td><span class="code-pill">{{ r.record_code }}</span></td>
+              <td class="text-nowrap">{{ r.exam_date }}</td>
+              <td>
+                <div class="fw-semibold">{{ r.doctor_name or '—' }}</div>
+                <small class="text-muted">{{ r.camp_name or 'Clinic' }}</small>
+              </td>
+              <td class="small text-nowrap">
+                {% if r.blood_pressure %}<div>BP: <strong>{{ r.blood_pressure }}</strong></div>{% endif %}
+                {% if r.temperature_c %}<div>Temp: {{ r.temperature_c }}°C</div>{% endif %}
+              </td>
+              <td>
+                <div class="fw-semibold">{{ r.diagnosis }}</div>
+                <div class="small text-muted">{{ r.prescription or r.symptoms }}</div>
+              </td>
+              <td class="text-end no-print">
+                <button type="button" class="btn btn-sm btn-hc-outline" onclick="printRecordById('patRec{{ r.id }}')">
+                  <i class="fa-solid fa-print"></i>
+                </button>
+                <div id="patRec{{ r.id }}" class="d-none">
+                  <h3>Smart Community Health Camp - Patient Report</h3>
+                  <p><strong>Patient:</strong> {{ patient.full_name }} ({{ patient.patient_code }}) &bull; <strong>Record:</strong> {{ r.record_code }} &bull; <strong>Date:</strong> {{ r.exam_date }}</p>
+                  <p><strong>Doctor:</strong> {{ r.doctor_name or '—' }} | <strong>Camp:</strong> {{ r.camp_name or '—' }}</p>
+                  <p><strong>Vitals:</strong> BP {{ r.blood_pressure or '—' }} | Temp {{ r.temperature_c or '—' }}°C | Weight {{ r.weight_kg or '—' }}kg</p>
+                  <p><strong>Symptoms:</strong> {{ r.symptoms }}</p>
+                  <p><strong>Diagnosis:</strong> {{ r.diagnosis }}</p>
+                  <p><strong>Prescription:</strong> {{ r.prescription or 'None' }}</p>
+                  <p><strong>Notes:</strong> {{ r.treatment_notes or '—' }}</p>
+                </div>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="text-center text-muted py-4">No examination records available yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- My Medicines & Upcoming Camps -->
+    <div class="row g-4">
+      <div class="col-lg-6">
+        <div class="hc-card h-100">
+          <div class="hc-card-header">
+            <h6><i class="fa-solid fa-pills text-primary me-2"></i>Medicines Issued to Me</h6>
+          </div>
+          <div class="table-responsive">
+            <table class="table hc-table">
+              <thead><tr><th>Medicine</th><th>Qty</th><th>Camp</th><th>Date</th></tr></thead>
+              <tbody>
+                {% for d in distributions %}
+                <tr>
+                  <td class="fw-semibold">{{ d.medicine_name }}</td>
+                  <td>{{ d.quantity_issued }} {{ d.unit }}</td>
+                  <td class="small">{{ d.camp_name or 'Direct' }}</td>
+                  <td class="small text-nowrap">{{ d.distributed_at.strftime('%d %b %Y') if d.distributed_at else '' }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="4" class="text-center text-muted py-4">No medicines issued yet.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-6">
+        <div class="hc-card h-100">
+          <div class="hc-card-header">
+            <h6><i class="fa-solid fa-tent text-primary me-2"></i>Upcoming Health Camps</h6>
+          </div>
+          <div class="p-3">
+            {% for c in upcoming_camps %}
+            <div class="p-3 rounded-3 border bg-light bg-opacity-50 mb-2">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <strong>{{ c.camp_name }}</strong>
+                <span class="badge bg-primary bg-opacity-10 text-primary">{{ c.camp_date }}</span>
+              </div>
+              <div class="small text-muted"><i class="fa-solid fa-location-dot me-1"></i>{{ c.location }} &bull; {{ c.start_time|hhmm }} - {{ c.end_time|hhmm }}</div>
+            </div>
+            {% else %}
+            <p class="text-muted text-center py-4 mb-0">No upcoming camps scheduled yet.</p>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Book Appointment Modal -->
+  <div class="modal fade" id="bookApptModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form method="POST" action="{{ url_for('patient_portal_book') }}" class="modal-content needs-validation" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold"><i class="fa-solid fa-calendar-plus text-primary me-2"></i>Book Health Camp Appointment</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label">Select Health Camp *</label>
+            <select name="camp_id" class="form-select" required>
+              <option value="">Choose upcoming camp...</option>
+              {% for c in upcoming_camps %}
+                <option value="{{ c.id }}">{{ c.camp_name }} ({{ c.camp_date }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Select Doctor *</label>
+            <select name="doctor_id" class="form-select" required>
+              <option value="">Choose doctor...</option>
+              {% for d in doctors %}
+                <option value="{{ d.id }}">{{ d.full_name }} ({{ d.specialization }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <label class="form-label">Preferred Date *</label>
+              <input type="date" name="appointment_date" class="form-control" required min="{{ today_iso() }}" value="{{ today_iso() }}" />
+            </div>
+            <div class="col-6">
+              <label class="form-label">Preferred Time *</label>
+              <input type="time" name="appointment_time" class="form-control" required value="10:00" />
+            </div>
+          </div>
+          <div class="mb-0">
+            <label class="form-label">Reason for Visit</label>
+            <input type="text" name="reason" class="form-control" maxlength="255" placeholder="e.g. Routine checkup, BP review, fever" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-hc-outline" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-hc-primary">Request Appointment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+{% block title %}Reports &amp; Analytics{% endblock %}
+{% block page_title %}Reports &amp; Analytics{% endblock %}
+
+{% block content %}
+<div class="print-only mb-4 border-bottom pb-2">
+  <h3 class="fw-bold mb-0">Smart Community Health Camp Management System</h3>
+  <p class="small text-muted mb-0">Report: {{ report_type|capitalize }} &bull; Generated: {{ generated_at }}{% if date_from or date_to %} &bull; Range: {{ date_from or 'Start' }} to {{ date_to or 'Present' }}{% endif %}</p>
+</div>
+
+<div class="page-hero no-print">
+  <div>
+    <h2>Reports &amp; Analytics Center</h2>
+    <p>Filter by date range, visualize monthly trends, print formal reports, or export CSV files.</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <button type="button" onclick="window.print()" class="btn btn-hc-outline">
+      <i class="fa-solid fa-print me-1"></i>Print Report
+    </button>
+    <a href="{{ url_for('export_report', report_type=report_type, date_from=date_from, date_to=date_to) }}" class="btn btn-hc-primary">
+      <i class="fa-solid fa-file-csv me-1"></i>Export CSV
+    </a>
+  </div>
+</div>
+
+<!-- Summary Strip -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3">
+    <div class="kpi-card">
+      <div><div class="kpi-label">Total Patients</div><div class="kpi-value">{{ totals.patients }}</div></div>
+      <div class="kpi-icon blue"><i class="fa-solid fa-users"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="kpi-card">
+      <div><div class="kpi-label">Total Doctors</div><div class="kpi-value">{{ totals.doctors }}</div></div>
+      <div class="kpi-icon teal"><i class="fa-solid fa-user-doctor"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="kpi-card">
+      <div><div class="kpi-label">Total Camps</div><div class="kpi-value">{{ totals.camps }}</div></div>
+      <div class="kpi-icon navy"><i class="fa-solid fa-tent"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Units Distributed</div>
+        <div class="kpi-value">{{ totals.dist_units }}</div>
+        <div class="kpi-meta">₹{{ '%.2f'|format(totals.dist_value) }} value</div>
+      </div>
+      <div class="kpi-icon green"><i class="fa-solid fa-hand-holding-medical"></i></div>
+    </div>
+  </div>
+</div>
+
+<!-- Report Type Tabs -->
+<div class="d-flex flex-wrap gap-2 mb-3 no-print">
+  {% for key, label in [
+    ('monthly', 'Monthly Summary'),
+    ('patients', 'Patients'),
+    ('doctors', 'Doctors'),
+    ('camps', 'Health Camps'),
+    ('appointments', 'Appointments'),
+    ('medicines', 'Medicine Inventory'),
+    ('distributions', 'Medicine Distributions')
+  ] %}
+    <a href="{{ url_for('reports', type=key, date_from=date_from, date_to=date_to) }}"
+       class="btn btn-sm {% if report_type == key %}btn-hc-primary{% else %}btn-hc-outline{% endif %}">
+      {{ label }}
+    </a>
+  {% endfor %}
+</div>
+
+<!-- Date Range Filter -->
+<form method="GET" action="{{ url_for('reports') }}" class="filter-bar">
+  <input type="hidden" name="type" value="{{ report_type }}" />
+  <div class="row g-2 align-items-end">
+    <div class="col-6 col-md-4">
+      <label class="form-label">From Date</label>
+      <input type="date" name="date_from" value="{{ date_from }}" class="form-control" />
+    </div>
+    <div class="col-6 col-md-4">
+      <label class="form-label">To Date</label>
+      <input type="date" name="date_to" value="{{ date_to }}" class="form-control" />
+    </div>
+    <div class="col-md-4 d-flex gap-2">
+      <button type="submit" class="btn btn-hc-primary flex-grow-1"><i class="fa-solid fa-filter me-1"></i>Apply Date Filter</button>
+      <a href="{{ url_for('reports', type=report_type) }}" class="btn btn-hc-outline">Clear</a>
+    </div>
+  </div>
+</form>
+
+<!-- Chart Preview -->
+<div class="hc-card mb-4">
+  <div class="hc-card-header">
+    <h6><i class="fa-solid fa-chart-column text-primary me-2"></i>Monthly Activity Comparison</h6>
+    <span class="small text-muted">Generated {{ generated_at }}</span>
+  </div>
+  <div class="hc-card-body">
+    <div class="chart-wrap">
+      <canvas id="reportsMonthlyChart"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Dynamic Report Data Table -->
+<div class="hc-card">
+  <div class="hc-card-header">
+    <h6 class="text-capitalize"><i class="fa-solid fa-table text-primary me-2"></i>{{ report_type }} Report <span class="badge bg-primary bg-opacity-10 text-primary ms-1">{{ rows|length }} rows</span></h6>
+  </div>
+  <div class="table-responsive">
+    <table class="table hc-table">
+      <thead>
+        <tr>
+          {% for h in headers %}
+            <th>{{ h }}</th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          {% if report_type == 'monthly' %}
+            <td class="fw-semibold">{{ r.month_label }}</td>
+            <td>{{ r.patients_cnt }}</td>
+            <td>{{ r.camps_cnt }}</td>
+            <td>{{ r.appts_cnt }}</td>
+            <td class="fw-semibold text-primary">{{ r.dist_units }}</td>
+          {% elif report_type == 'patients' %}
+            <td><span class="code-pill">{{ r.patient_code }}</span></td>
+            <td class="fw-semibold">{{ r.full_name }}</td>
+            <td>{{ r.age }}</td>
+            <td>{{ r.gender }}</td>
+            <td>{{ r.blood_group }}</td>
+            <td>{{ r.phone }}</td>
+            <td>{{ r.email or '—' }}</td>
+            <td class="text-nowrap small">{{ r.created_at.strftime('%Y-%m-%d') if r.created_at else '' }}</td>
+          {% elif report_type == 'doctors' %}
+            <td><span class="code-pill">{{ r.doctor_code }}</span></td>
+            <td class="fw-semibold">{{ r.full_name }}</td>
+            <td>{{ r.specialization }}</td>
+            <td>{{ r.qualification }}</td>
+            <td>{{ r.phone }}</td>
+            <td>{{ r.email or '—' }}</td>
+            <td class="small">{{ r.availability }}</td>
+            <td>{{ r.camp_name }}</td>
+            <td>{{ r.total_appts }}</td>
+            <td><span class="status-pill status-{{ r.status }}">{{ r.status }}</span></td>
+          {% elif report_type == 'camps' %}
+            <td><span class="code-pill">{{ r.camp_code }}</span></td>
+            <td class="fw-semibold">{{ r.camp_name }}</td>
+            <td>{{ r.location }}</td>
+            <td class="text-nowrap">{{ r.camp_date }}</td>
+            <td>{{ r.start_time|hhmm }}</td>
+            <td>{{ r.end_time|hhmm }}</td>
+            <td>{{ r.booked_count }}</td>
+            <td>{{ r.capacity }}</td>
+            <td><span class="status-pill status-{{ r.status }}">{{ r.status }}</span></td>
+          {% elif report_type == 'appointments' %}
+            <td><span class="code-pill">{{ r.appointment_number }}</span></td>
+            <td class="text-nowrap">{{ r.appointment_date }}</td>
+            <td>{{ r.appointment_time|hhmm }}</td>
+            <td>{{ r.patient_code }}</td>
+            <td class="fw-semibold">{{ r.patient_name }}</td>
+            <td>{{ r.doctor_name }}</td>
+            <td>{{ r.camp_name }}</td>
+            <td><span class="status-pill status-{{ r.status }}">{{ r.status }}</span></td>
+            <td class="small">{{ r.reason or '—' }}</td>
+          {% elif report_type == 'medicines' %}
+            <td><span class="code-pill">{{ r.medicine_code }}</span></td>
+            <td class="fw-semibold">{{ r.name }}</td>
+            <td>{{ r.category }}</td>
+            <td class="small">{{ r.manufacturer }}</td>
+            <td>{{ r.batch_number }}</td>
+            <td class="text-nowrap">{{ r.expiry_date }}</td>
+            <td>{{ r.quantity_in_stock }}</td>
+            <td>{{ r.min_stock_level }}</td>
+            <td>{{ r.unit }}</td>
+            <td>₹{{ '%.2f'|format(r.unit_price) }}</td>
+            <td>₹{{ '%.2f'|format(r.stock_value) }}</td>
+            <td>
+              <span class="status-pill {% if r.stock_status == 'Expired' %}status-expired{% elif r.stock_status == 'Low Stock' %}status-low{% else %}status-healthy{% endif %}">
+                {{ r.stock_status }}
+              </span>
+            </td>
+          {% elif report_type == 'distributions' %}
+            <td><span class="code-pill">{{ r.distribution_code }}</span></td>
+            <td class="text-nowrap small">{{ r.distributed_at.strftime('%Y-%m-%d %H:%M') if r.distributed_at else '' }}</td>
+            <td class="fw-semibold">{{ r.medicine_name }}</td>
+            <td>{{ r.patient_code }}</td>
+            <td>{{ r.patient_name }}</td>
+            <td>{{ r.camp_name }}</td>
+            <td>{{ r.quantity_issued }}</td>
+            <td>{{ r.unit }}</td>
+            <td>₹{{ '%.2f'|format(r.unit_price) }}</td>
+            <td class="fw-semibold">₹{{ '%.2f'|format(r.total_amount) }}</td>
+          {% endif %}
+        </tr>
+        {% else %}
+        <tr><td colspan="{{ headers|length }}" class="text-center text-muted py-5">No records found for this report and date range.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  const rData = {{ chart_data | tojson }};
+  new Chart(document.getElementById("reportsMonthlyChart"), {
+    type: "bar",
+    data: {
+      labels: rData.labels.length ? rData.labels : ["No Data"],
+      datasets: [
+        { label: "New Patients", data: rData.patients.length ? rData.patients : [0], backgroundColor: "#1d6feb", borderRadius: 6 },
+        { label: "Active Appointments", data: rData.appointments.length ? rData.appointments : [0], backgroundColor: "#0ea5a4", borderRadius: 6 },
+        { label: "Health Camps", data: rData.camps.length ? rData.camps : [0], backgroundColor: "#0b2545", borderRadius: 6 }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { position: "bottom" } },
+      scales: {
+        y: { beginAtZero: true, grid: { color: "#eef2f7" }, ticks: { precision: 0 } },
+        x: { grid: { display: false } }
+      }
+    }
+  });
+</script>
+{% endblock %}

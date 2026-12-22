@@ -1,0 +1,398 @@
+{% extends "base.html" %}
+{% block title %}Medicine Inventory{% endblock %}
+{% block page_title %}Medicine Inventory{% endblock %}
+
+{% block content %}
+<div class="page-hero">
+  <div>
+    <h2>Pharmacy &amp; Medicine Inventory</h2>
+    <p>Manage batches, expiry dates, stock-in/stock-out adjustments, and real-time replenishment alerts.</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('medicine_distribution') }}" class="btn btn-hc-outline">
+      <i class="fa-solid fa-hand-holding-medical me-1"></i>Distribute Medicine
+    </a>
+    {% if session.get('user_role') in ('admin', 'staff') %}
+    <button type="button" class="btn btn-hc-primary" data-bs-toggle="modal" data-bs-target="#addMedicineModal">
+      <i class="fa-solid fa-plus me-1"></i>Add Medicine
+    </button>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Inventory KPIs -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Total Batches</div>
+        <div class="kpi-value">{{ inv_stats.total_items or 0 }}</div>
+      </div>
+      <div class="kpi-icon blue"><i class="fa-solid fa-pills"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Active Units</div>
+        <div class="kpi-value">{{ inv_stats.total_units or 0 }}</div>
+        <div class="kpi-meta">Value: ₹{{ '%.2f'|format(inv_stats.inventory_value or 0) }}</div>
+      </div>
+      <div class="kpi-icon green"><i class="fa-solid fa-boxes-stacked"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Low Stock</div>
+        <div class="kpi-value text-warning">{{ inv_stats.low_cnt or 0 }}</div>
+        <div class="kpi-meta"><a href="{{ url_for('medicines', alert='low') }}">View items</a></div>
+      </div>
+      <div class="kpi-icon amber"><i class="fa-solid fa-triangle-exclamation"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Expired Batches</div>
+        <div class="kpi-value text-danger">{{ inv_stats.exp_cnt or 0 }}</div>
+        <div class="kpi-meta"><a href="{{ url_for('medicines', alert='expired') }}">View expired</a></div>
+      </div>
+      <div class="kpi-icon red"><i class="fa-solid fa-calendar-xmark"></i></div>
+    </div>
+  </div>
+</div>
+
+<form method="GET" action="{{ url_for('medicines') }}" class="filter-bar">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-5">
+      <label class="form-label">Search Inventory</label>
+      <input type="text" name="q" value="{{ q }}" class="form-control" placeholder="Medicine name, ID, batch or manufacturer..." />
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label">Category</label>
+      <select name="category" class="form-select">
+        <option value="">All Categories</option>
+        {% for cat in categories %}
+          <option value="{{ cat }}" {% if category == cat %}selected{% endif %}>{{ cat }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-3">
+      <label class="form-label">Stock / Expiry Alert</label>
+      <select name="alert" class="form-select">
+        <option value="">All Batches</option>
+        <option value="low" {% if alert == 'low' %}selected{% endif %}>Low Stock Only</option>
+        <option value="expired" {% if alert == 'expired' %}selected{% endif %}>Expired Only</option>
+        <option value="expiring" {% if alert == 'expiring' %}selected{% endif %}>Expiring in 60 Days</option>
+      </select>
+    </div>
+    <div class="col-md-2 d-flex gap-2">
+      <button type="submit" class="btn btn-hc-primary flex-grow-1">Filter</button>
+      <a href="{{ url_for('medicines') }}" class="btn btn-hc-outline">Reset</a>
+    </div>
+  </div>
+</form>
+
+<div class="hc-card mb-4">
+  <div class="hc-card-header">
+    <h6><i class="fa-solid fa-capsules text-primary me-2"></i>Medicine Batches <span class="badge bg-primary bg-opacity-10 text-primary ms-1">{{ medicines|length }}</span></h6>
+    <a href="{{ url_for('export_report', report_type='medicines') }}" class="btn btn-sm btn-hc-outline">
+      <i class="fa-solid fa-file-csv me-1"></i>Inventory CSV
+    </a>
+  </div>
+  <div class="table-responsive">
+    <table class="table hc-table">
+      <thead>
+        <tr>
+          <th>ID / Batch</th>
+          <th>Medicine</th>
+          <th>Manufacturer</th>
+          <th>Expiry Date</th>
+          <th>Stock / Min</th>
+          <th>Unit Price</th>
+          <th>Status</th>
+          {% if session.get('user_role') in ('admin', 'staff') %}<th class="text-end">Actions</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in medicines %}
+        {% set is_exp = m.expiry_date < today %}
+        {% set is_low = (not is_exp) and (m.quantity_in_stock <= m.min_stock_level) %}
+        <tr class="{% if is_exp %}table-danger bg-opacity-10{% endif %}">
+          <td>
+            <div class="code-pill mb-1">{{ m.medicine_code }}</div>
+            <div class="small text-muted">{{ m.batch_number }}</div>
+          </td>
+          <td>
+            <div class="fw-semibold">{{ m.name }}</div>
+            <small class="text-muted">{{ m.category }}</small>
+          </td>
+          <td class="small">{{ m.manufacturer }}</td>
+          <td class="text-nowrap {% if is_exp %}text-danger fw-bold{% endif %}">{{ m.expiry_date }}</td>
+          <td class="text-nowrap">
+            <strong>{{ m.quantity_in_stock }}</strong> <small class="text-muted">{{ m.unit }}</small>
+            <div class="small text-muted">Min: {{ m.min_stock_level }}</div>
+          </td>
+          <td class="text-nowrap">₹{{ '%.2f'|format(m.unit_price) }}</td>
+          <td>
+            {% if is_exp %}
+              <span class="status-pill status-expired">Expired</span>
+            {% elif is_low %}
+              <span class="status-pill status-low">Low Stock</span>
+            {% else %}
+              <span class="status-pill status-healthy">Healthy</span>
+            {% endif %}
+          </td>
+          {% if session.get('user_role') in ('admin', 'staff') %}
+          <td class="text-end text-nowrap">
+            <button type="button" class="btn btn-sm btn-outline-success rounded-3 btn-adjust-med" title="Stock In / Out"
+                    data-bs-toggle="modal" data-bs-target="#adjustStockModal"
+                    data-action="{{ url_for('medicine_adjust', med_id=m.id) }}"
+                    data-name="{{ m.name }}"
+                    data-stock="{{ m.quantity_in_stock }}"
+                    data-unit="{{ m.unit }}">
+              <i class="fa-solid fa-right-left"></i>
+            </button>
+            <button type="button" class="btn btn-sm btn-hc-outline btn-edit-med" title="Edit Details"
+                    data-bs-toggle="modal" data-bs-target="#editMedicineModal"
+                    data-action="{{ url_for('medicine_edit', med_id=m.id) }}"
+                    data-name="{{ m.name }}"
+                    data-category="{{ m.category }}"
+                    data-manufacturer="{{ m.manufacturer }}"
+                    data-batch="{{ m.batch_number }}"
+                    data-expiry="{{ m.expiry_date }}"
+                    data-min="{{ m.min_stock_level }}"
+                    data-unit="{{ m.unit }}"
+                    data-price="{{ m.unit_price }}">
+              <i class="fa-regular fa-pen-to-square"></i>
+            </button>
+            {% if session.get('user_role') == 'admin' %}
+            <button type="button" class="btn btn-sm btn-outline-danger rounded-3" title="Delete Batch"
+                    data-bs-toggle="modal" data-bs-target="#confirmDeleteModal"
+                    data-action="{{ url_for('medicine_delete', med_id=m.id) }}"
+                    data-label="medicine {{ m.name }} (Batch {{ m.batch_number }})">
+              <i class="fa-regular fa-trash-can"></i>
+            </button>
+            {% endif %}
+          </td>
+          {% endif %}
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-center text-muted py-5">No medicines match your search criteria.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Recent Stock Movements Ledger -->
+<div class="hc-card">
+  <div class="hc-card-header">
+    <h6><i class="fa-solid fa-clock-rotate-left text-primary me-2"></i>Recent Stock Movements</h6>
+  </div>
+  <div class="table-responsive">
+    <table class="table hc-table">
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Medicine</th>
+          <th>Qty Change</th>
+          <th>Balance</th>
+          <th>Reason</th>
+          <th>By</th>
+          <th>Timestamp</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for mv in movements %}
+        <tr>
+          <td><span class="status-pill status-{{ mv.movement_type }}">{{ mv.movement_type|replace('_', ' ') }}</span></td>
+          <td class="fw-semibold">{{ mv.medicine_name }}</td>
+          <td class="fw-semibold {% if mv.movement_type == 'stock_in' %}text-success{% else %}text-danger{% endif %}">
+            {{ '+' if mv.movement_type == 'stock_in' else '-' }}{{ mv.quantity }} {{ mv.unit }}
+          </td>
+          <td class="small">{{ mv.previous_stock }} &rarr; <strong>{{ mv.new_stock }}</strong></td>
+          <td class="small text-muted">{{ mv.reason }}</td>
+          <td class="small">{{ mv.user_name or 'System' }}</td>
+          <td class="small text-nowrap">{{ mv.created_at }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center text-muted py-4">No stock movement entries recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if session.get('user_role') in ('admin', 'staff') %}
+<!-- Add Medicine Modal -->
+<div class="modal fade" id="addMedicineModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <form method="POST" action="{{ url_for('medicine_add') }}" class="modal-content needs-validation" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="fa-solid fa-pills text-primary me-2"></i>Add New Medicine Batch</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body row g-3">
+        <div class="col-md-6">
+          <label class="form-label">Medicine Name *</label>
+          <input type="text" name="name" class="form-control" required placeholder="e.g. Ibuprofen 400mg" />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Category *</label>
+          <input type="text" name="category" class="form-control" required placeholder="e.g. Analgesic, Antibiotic" />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Manufacturer *</label>
+          <input type="text" name="manufacturer" class="form-control" required placeholder="e.g. Cipla Ltd" />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Batch Number *</label>
+          <input type="text" name="batch_number" class="form-control" required placeholder="e.g. IBU-2026X" />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Expiry Date *</label>
+          <input type="date" name="expiry_date" class="form-control" required />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Opening Quantity *</label>
+          <input type="number" name="quantity_in_stock" class="form-control" required min="0" value="100" />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Minimum Stock Alert Level *</label>
+          <input type="number" name="min_stock_level" class="form-control" required min="0" value="25" />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Unit</label>
+          <input type="text" name="unit" class="form-control" value="tablets" placeholder="tablets, capsules, bottles, sachets" />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Unit Price (₹) *</label>
+          <input type="number" step="0.01" min="0" name="unit_price" class="form-control" required value="5.00" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-hc-outline" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-hc-primary">Add to Inventory</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Stock In / Stock Out Modal -->
+<div class="modal fade" id="adjustStockModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form id="adjustStockForm" method="POST" action="" class="modal-content needs-validation" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="fa-solid fa-right-left text-primary me-2"></i>Stock Adjustment</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="p-3 bg-light rounded-3 mb-3 small">
+          <strong id="adjMedName" class="d-block fs-6 text-dark"></strong>
+          <span class="text-muted">Current Balance: <strong id="adjMedStock"></strong></span>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Adjustment Type *</label>
+          <select name="movement_type" class="form-select" required>
+            <option value="stock_in">Stock-In (Replenish / Receive)</option>
+            <option value="stock_out">Stock-Out (Dispose / Transfer / Return)</option>
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Quantity *</label>
+          <input type="number" name="quantity" class="form-control" required min="1" placeholder="Enter quantity" />
+        </div>
+        <div class="mb-0">
+          <label class="form-label">Reason / Reference</label>
+          <input type="text" name="reason" class="form-control" placeholder="e.g. Monthly supplier delivery, expired batch disposal" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-hc-outline" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-hc-primary">Apply Adjustment</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Edit Medicine Modal -->
+<div class="modal fade" id="editMedicineModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <form id="editMedForm" method="POST" action="" class="modal-content needs-validation" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="fa-regular fa-pen-to-square text-primary me-2"></i>Edit Medicine Details</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body row g-3">
+        <div class="col-md-6">
+          <label class="form-label">Medicine Name *</label>
+          <input type="text" name="name" id="edMedName" class="form-control" required />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Category *</label>
+          <input type="text" name="category" id="edMedCat" class="form-control" required />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Manufacturer *</label>
+          <input type="text" name="manufacturer" id="edMedMfr" class="form-control" required />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Batch Number *</label>
+          <input type="text" name="batch_number" id="edMedBatch" class="form-control" required />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Expiry Date *</label>
+          <input type="date" name="expiry_date" id="edMedExp" class="form-control" required />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Min Stock Level *</label>
+          <input type="number" name="min_stock_level" id="edMedMin" class="form-control" required min="0" />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Unit</label>
+          <input type="text" name="unit" id="edMedUnit" class="form-control" />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Unit Price (₹) *</label>
+          <input type="number" step="0.01" min="0" name="unit_price" id="edMedPrice" class="form-control" required />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-hc-outline" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-hc-primary">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  document.querySelectorAll(".btn-adjust-med").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.getElementById("adjustStockForm").action = btn.dataset.action;
+      document.getElementById("adjMedName").textContent = btn.dataset.name || "";
+      document.getElementById("adjMedStock").textContent = `${btn.dataset.stock} ${btn.dataset.unit}`;
+    });
+  });
+  document.querySelectorAll(".btn-edit-med").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.getElementById("editMedForm").action = btn.dataset.action;
+      document.getElementById("edMedName").value = btn.dataset.name || "";
+      document.getElementById("edMedCat").value = btn.dataset.category || "";
+      document.getElementById("edMedMfr").value = btn.dataset.manufacturer || "";
+      document.getElementById("edMedBatch").value = btn.dataset.batch || "";
+      document.getElementById("edMedExp").value = btn.dataset.expiry || "";
+      document.getElementById("edMedMin").value = btn.dataset.min || "25";
+      document.getElementById("edMedUnit").value = btn.dataset.unit || "tablets";
+      document.getElementById("edMedPrice").value = btn.dataset.price || "0";
+    });
+  });
+</script>
+{% endblock %}
